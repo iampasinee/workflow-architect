@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
-import { isAcademicPathActive } from '../../services/academicState';
+import { formatMajorLabel, isAcademicPathActive } from '../../services/academicState';
 
 export interface AcademicSelection {
   facultyId: string;
@@ -92,7 +92,7 @@ export const AcademicCascade: React.FC<AcademicCascadeProps> = ({
           className={selectClass}
         >
           <option value="">เลือกสาขาวิชา</option>
-          {majors.map((item) => <option key={item.id} value={item.id}>[{item.code}] {item.name}</option>)}
+          {majors.map((item) => <option key={item.id} value={item.id}>{formatMajorLabel(item)}</option>)}
         </select>
       </label>}
     </div>

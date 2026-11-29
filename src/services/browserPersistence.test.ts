@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { journalKey, openPersistence, readCollection } from './browserPersistence';
 import { persistExamDraft } from './examWizard';
+import { upgradeDemoMajorNames, upgradeLegacyAcademicDemo } from './academicDemoMigration';
+import fe011Academic from '../../e2e/fixtures/fe011-academic.json' with { type: 'json' };
+import legacyDemo from '../data/legacyAcademicDemo.json' with { type: 'json' };
+import legacyStorage from '../../e2e/fixtures/pre-fe01-demo.json' with { type: 'json' };
 
 class MemoryStorage implements Storage {
   values = new Map<string, string>();
@@ -16,6 +20,56 @@ class MemoryStorage implements Storage {
   clear() { this.values.clear(); }
   removeItem(key: string) { this.values.delete(key); }
 }
+
+test('schema 7 journals only matching demo names and replays with stable IDs and custom records intact', () => {
+  const storage = new MemoryStorage();
+  const key = 'securelab_academic_state';
+  const academic = structuredClone(fe011Academic);
+  const edited = academic.majors.find((major) => major.id === 'program_itt')!;
+  edited.updatedAt = '2026-11-29T00:00:00.000Z';
+  academic.majors.push({ ...edited, id: 'qa12', code: 'QA12' });
+  storage.setItem('securelab_academic_schema_version', '6');
+  const original = JSON.stringify(academic);
+  storage.setItem(key, original);
+  storage.failAt = key;
+  assert.throws(() => upgradeDemoMajorNames(storage, openPersistence(storage)));
+  assert.equal(storage.getItem(key), original);
+  assert.equal(storage.getItem('securelab_academic_schema_version'), '6');
+  storage.failAt = '';
+  upgradeDemoMajorNames(storage, openPersistence(storage));
+  const migrated = JSON.parse(storage.getItem(key)!);
+  assert.equal(storage.getItem('securelab_academic_schema_version'), '7');
+  assert.equal(storage.getItem(journalKey), null);
+  assert.deepEqual(migrated.classGroups, academic.classGroups);
+  assert.deepEqual(migrated.majors.find((major: { id: string }) => major.id === edited.id), edited);
+  assert.deepEqual(migrated.majors.at(-1), academic.majors.at(-1));
+  assert.equal(migrated.majors.find((major: { id: string }) => major.id === 'program_iti').name, 'สาขาวิชาเทคโนโลยีสารสนเทศ');
+  const snapshot = [...storage.values];
+  upgradeDemoMajorNames(storage, openPersistence(storage));
+  assert.deepEqual([...storage.values], snapshot);
+});
+
+test('academic v6 keeps modified records and protects legacy references in drafts, without reapplying on restart', () => {
+  const storage = new MemoryStorage();
+  for (const [key, value] of Object.entries(legacyStorage)) storage.setItem(key, value);
+  const changed = legacyDemo.students.map((item) => item.id === 'std_0003' ? { ...item, fullName: 'ชื่อ ผู้ดูแลแก้ไข' } : item);
+  storage.setItem('securelab_students', JSON.stringify(changed));
+  storage.setItem('securelab_teachers', JSON.stringify(legacyDemo.teachers));
+  const draft = JSON.stringify([{ id: 'opaque', state: { cohorts: [{ majorId: 'prog_003', classGroupIds: ['group_007'] }] } }]);
+  storage.setItem('securelab_teacher_exam_drafts_v1', draft);
+  upgradeLegacyAcademicDemo(storage, openPersistence(storage));
+  const result = JSON.parse(storage.getItem('securelab_academic_state')!);
+  assert.equal(storage.getItem('securelab_academic_schema_version'), '6');
+  assert.deepEqual(JSON.parse(storage.getItem('securelab_students')!)[2], changed[2]);
+  assert.ok(result.majors.some((record: { id: string }) => record.id === 'prog_003'));
+  assert.ok(result.classGroups.some((record: { id: string }) => record.id === 'group_007'));
+  assert.ok(result.departments.some((record: { id: string }) => record.id === 'dep_002'));
+  assert.ok(result.majors.some((record: { id: string }) => record.id === 'prog_004'));
+  assert.equal(storage.getItem('securelab_teacher_exam_drafts_v1'), draft);
+  const entries = [...storage.values];
+  upgradeLegacyAcademicDemo(storage, openPersistence(storage));
+  assert.deepEqual([...storage.values], entries);
+});
 
 for (const raw of ['bad json', '{}', '[null]', '[{"id":"s1"}]']) {
   test('malformed Student remains byte-identical: ' + raw, () => {

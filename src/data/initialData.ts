@@ -1,4 +1,5 @@
-import { withCalculatedStudentYear } from '../utils/academicYear';
+import { getAdmissionCode, initialAcademicYear, withCalculatedStudentYear } from '../utils/academicYear';
+import { findAcademicPathByGroup, legacyStudentAcademicAssignments, OFFICIAL_FACULTY_NAME } from './academicStructure';
 import { Student, Teacher, Admin, Room, Course, ExamSession, SeatAssignment, Submission, Violation } from '../types';
 
 const studentSeeds: Omit<Student, 'year'>[] = [
@@ -336,7 +337,19 @@ const studentSeeds: Omit<Student, 'year'>[] = [
   },
 ];
 
-export const initialStudents: Student[] = studentSeeds.map((student) => withCalculatedStudentYear(student));
+export const initialStudents: Student[] = studentSeeds.map((student) => {
+  // The fresh synthetic roster keeps the existing internal IDs and exam cohorts.
+  const classGroupId = student.id === 'std_0003' ? 'group_005' : student.classGroupId || legacyStudentAcademicAssignments[student.id];
+  const path = findAcademicPathByGroup(classGroupId)!;
+  const admissionYear = (path.group.academicYear ?? initialAcademicYear) - path.group.yearLevel + 1;
+  const studentCode = student.id === 'std_0001' ? '6701011500167' : getAdmissionCode(admissionYear) + student.studentCode.slice(2);
+  return withCalculatedStudentYear({
+    ...student, studentCode, email: `s${studentCode}@email.kmutnb.ac.th`,
+    faculty: path.faculty.name, facultyId: path.faculty.id,
+    department: path.department.nameTh, departmentId: path.department.id,
+    majorId: path.program.id, programId: path.program.id, admissionYear, classGroupId, classGroup: path.group.code,
+  });
+});
 
 export const initialTeachers: Teacher[] = [
   {
@@ -358,9 +371,9 @@ export const initialTeachers: Teacher[] = [
     fullName: 'Dr. Kanchana Ploy',
     email: 'kanchana.p@icit.university.ac.th',
     facultyId: 'faculty-001',
-    departmentId: 'dep_003',
+    departmentId: 'department_it',
     faculty: 'คณะเทคโนโลยีและการจัดการอุตสาหกรรม',
-    department: 'ภาควิชาวิทยาการคอมพิวเตอร์',
+    department: 'ภาควิชาเทคโนโลยีสารสนเทศ',
     role: 'teacher',
     icitProfileStatus: 'confirmed',
     accountStatus: 'active',
@@ -454,34 +467,34 @@ export const initialCourses: Course[] = [
     id: 'crs_0001',
     courseCode: 'CS301',
     courseName: 'Data Structures and Algorithms',
-    faculty: 'Faculty of Engineering',
-    department: 'Computer Engineering',
+    facultyId: 'faculty-001', faculty: OFFICIAL_FACULTY_NAME,
+    departmentId: 'department_it', department: 'ภาควิชาเทคโนโลยีสารสนเทศ',
     status: 'active',
     sections: [
-      { sectionNo: '1', semester: 1, academicYear: 2026, teacherId: 'tch_0001', cohorts: [{ majorId: 'program_inet', admissionYear: 2567 }], studentCount: 40 },
-      { sectionNo: '2', semester: 1, academicYear: 2026, teacherId: 'tch_0002', coTeacherIds: ['tch_0001'], cohorts: [{ majorId: 'program_ine', admissionYear: 2567 }], studentCount: 35 },
+      { sectionNo: '1', semester: 1, academicYear: 2569, teacherId: 'tch_0001', cohorts: [{ majorId: 'program_inet', admissionYear: 2567 }] },
+      { sectionNo: '2', semester: 1, academicYear: 2569, teacherId: 'tch_0002', coTeacherIds: ['tch_0001'], cohorts: [{ majorId: 'program_ine', admissionYear: 2567 }] },
     ]
   },
   {
     id: 'crs_0002',
     courseCode: 'CS402',
     courseName: 'Operating Systems & Concurrency',
-    faculty: 'Faculty of Engineering',
-    department: 'Computer Engineering',
+    facultyId: 'faculty-001', faculty: OFFICIAL_FACULTY_NAME,
+    departmentId: 'department_it', department: 'ภาควิชาเทคโนโลยีสารสนเทศ',
     status: 'active',
     sections: [
-      { sectionNo: '1', semester: 1, academicYear: 2026, teacherId: 'tch_0001', cohorts: [{ majorId: 'program_inet', admissionYear: 2567 }], studentCount: 38 }
+      { sectionNo: '1', semester: 1, academicYear: 2569, teacherId: 'tch_0001', cohorts: [{ majorId: 'program_inet', admissionYear: 2567 }] }
     ]
   },
   {
     id: 'crs_0003',
     courseCode: 'CPE213',
     courseName: 'Computer Architecture & Assembly',
-    faculty: 'Faculty of Engineering',
-    department: 'Computer Engineering',
+    facultyId: 'faculty-001', faculty: OFFICIAL_FACULTY_NAME,
+    departmentId: 'department_it', department: 'ภาควิชาเทคโนโลยีสารสนเทศ',
     status: 'active',
     sections: [
-      { sectionNo: '1', semester: 2, academicYear: 2025, teacherId: 'tch_0001', cohorts: [{ majorId: 'program_inet', admissionYear: 2567 }], studentCount: 30 }
+      { sectionNo: '1', semester: 2, academicYear: 2568, teacherId: 'tch_0001', cohorts: [{ majorId: 'program_inet', admissionYear: 2567 }] }
     ]
   }
 ];

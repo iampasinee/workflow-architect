@@ -6,6 +6,7 @@ import {
   calculateYearLevelFromAdmissionYear,
   suggestAdmissionYearFromStudentId,
   withCalculatedStudentYear,
+  initialAcademicYear,
 } from '../utils/academicYear';
 
 export const academicLabels: Record<AcademicTier, string> = {
@@ -60,13 +61,27 @@ const classGroupSequenceFromCode = (code?: string) => {
 
 const classGroupPrefixFromCode = (code?: string) => code?.trim().toUpperCase().match(/^(.+)-R[A-Z]+$/)?.[1];
 
-export const createInitialAcademicState = (): AcademicState => {
+export const createInitialAcademicState = (hierarchy?: typeof academicStructure): AcademicState => {
   const faculties: AcademicState['faculties'] = [];
   const departments: AcademicState['departments'] = [];
   const majors: AcademicState['majors'] = [];
   const classGroups: AcademicState['classGroups'] = [];
   const classGroupSequenceCounters: AcademicState['classGroupSequenceCounters'] = {};
-  academicStructure.forEach((faculty, facultyIndex) => {
+  const defaults = academicStructure.filter((faculty) => faculty.id === 'faculty-001').map((faculty) => ({
+    ...faculty,
+    departments: faculty.departments.filter((department) => department.id === 'department_it').map((department) => ({
+      ...department,
+      programs: [
+        ...department.programs.map((program) => ({
+          ...program,
+          nameTh: program.code === 'INE' ? 'สาขาวิชาวิศวกรรมสารสนเทศและเครือข่าย' : program.nameTh,
+        })),
+        { id: 'program_iti', code: 'ITI', nameTh: 'สาขาวิชาเทคโนโลยีสารสนเทศ', nameEn: '', classGroups: [] },
+        { id: 'program_itt', code: 'ITT', nameTh: 'สาขาวิชาเทคโนโลยีสารสนเทศ', nameEn: '', classGroups: [] },
+      ],
+    })),
+  }));
+  (hierarchy ?? defaults).forEach((faculty, facultyIndex) => {
     faculties.push({
       id: faculty.id,
       code: `FAC${String(facultyIndex + 1).padStart(2, '0')}`,
@@ -94,7 +109,7 @@ export const createInitialAcademicState = (): AcademicState => {
         });
         program.classGroups.forEach((group) => {
           const code = group.code.trim().toUpperCase();
-          const admissionYear = academicSettings.currentAcademicYear - group.yearLevel + 1;
+          const admissionYear = (group.academicYear ?? initialAcademicYear) - group.yearLevel + 1;
           const sequence = classGroupSequenceFromCode(code) || classGroups.filter((item) => item.majorId === program.id && item.admissionYear === admissionYear).length + 1;
           classGroups.push({
             id: group.id,
@@ -250,9 +265,10 @@ const resolveLegacyMajor = (state: AcademicState, student: Student, rawAcademic?
     rawAcademic,
   );
   if (cohort) return cohort.majorId;
-  const matches = state.majors.filter((major) =>
-    major.code.toLowerCase() === student.programCode?.trim().toLowerCase() ||
-    major.name.trim().toLowerCase() === student.program?.trim().toLowerCase());
+  const code = student.programCode?.trim().toLowerCase();
+  const matches = state.majors.filter((major) => code
+    ? major.code.toLowerCase() === code
+    : major.name.trim().toLowerCase() === student.program?.trim().toLowerCase());
   return matches.length === 1 ? matches[0].id : undefined;
 };
 
@@ -482,10 +498,12 @@ export const validateAcademicInput = (
     : tier === 'departments'
       ? state.departments.some((record) => record.id !== id && record.facultyId === input.facultyId && (record.code === input.code || record.name.toLowerCase() === input.name.toLowerCase()))
       : tier === 'majors'
-        ? state.majors.some((record) => record.id !== id && record.departmentId === input.departmentId && (record.code === input.code || record.name.toLowerCase() === input.name.toLowerCase()))
+        ? state.majors.some((record) => record.id !== id && record.departmentId === input.departmentId && record.code === input.code)
         : state.classGroups.some((record) => record.id !== id && record.majorId === input.majorId && record.admissionYear === input.admissionYear && record.code === effectiveCode);
-  if (duplicate) return `มี${academicLabels[tier]}นี้อยู่แล้ว กรุณาใช้ชื่อหรือรหัสอื่น`;
+  if (duplicate) return tier === 'majors' ? 'มีรหัสสาขาวิชานี้ในภาควิชาแล้ว' : `มี${academicLabels[tier]}นี้อยู่แล้ว กรุณาใช้ชื่อหรือรหัสอื่น`;
 };
+
+export const formatMajorLabel = ({ code, name }: Pick<AcademicState['majors'][number], 'code' | 'name'>) => `${code} — ${name}`;
 
 export const saveAcademicState = (
   state: AcademicState,

@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { Check } from 'lucide-react';
 import { BackButton } from '../common/BackButton';
 import { useApp } from '../../context/AppContext';
-import { canEnterRegistrationStep, credentialsAfterAccountSelection, parseStudentUniversityEmail, resolveMockAuthAccount, validateRegistrationPassword } from '../../services/authState';
-import { classGroupsForCohort, isAcademicPathActive } from '../../services/academicState';
+import { canEnterRegistrationStep, credentialsAfterAccountSelection, resolveMockAuthAccount, validateRegistrationPassword } from '../../services/authState';
+import { studentRegistrationError } from '../../services/studentMaster';
 import type { FaceEnrollmentStatus, MockAuthUser } from '../../types/auth';
 import { calculateYearLevelFromAdmissionYear, getAdmissionCode, useAcademicYear } from '../../utils/academicYear';
 import { AuthDomainNotice } from './AuthDomainNotice';
@@ -54,7 +54,6 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
     academicState,
     students,
     teachers,
-    updateStudent,
     updateTeacher,
   } = useApp();
   const currentAcademicYear = useAcademicYear();
@@ -71,14 +70,7 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
 
   const activeFaculties = academicState.faculties.filter((item) => item.status === 'active');
   const availableDepartments = academicState.departments.filter((item) => item.facultyId === info.facultyId && item.status === 'active');
-  const availableMajors = academicState.majors.filter((item) => item.status === 'active' && isAcademicPathActive(academicState, 'majors', item.id));
-  const parsedStudentEmail = target?.role === 'student'
-    ? parseStudentUniversityEmail(target.email)
-    : null;
-  const studentAdmissionYear = parsedStudentEmail?.admissionYear || 0;
-  const availableGroups = info.majorId && studentAdmissionYear
-    ? classGroupsForCohort(academicState, info.majorId, studentAdmissionYear, true)
-    : [];
+  const studentAdmissionYear = info.admissionYear;
   const selectedMajor = academicState.majors.find((item) => item.id === info.majorId);
   const selectedDepartment = academicState.departments.find((item) => item.id === selectedMajor?.departmentId);
   const selectedFaculty = academicState.faculties.find((item) => item.id === selectedDepartment?.facultyId);
@@ -91,20 +83,14 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
     if (user.role === 'student') {
       const student = students.find((item) => item.id === user.subjectId);
       const names = splitName(student?.fullName || '');
-      const parsedEmail = parseStudentUniversityEmail(user.email);
-      const existingGroup = academicState.classGroups.find((group) =>
-        group.id === student?.classGroupId &&
-        group.majorId === student?.majorId &&
-        group.admissionYear === parsedEmail?.admissionYear &&
-        isAcademicPathActive(academicState, 'classGroups', group.id));
       setInfo({
         ...emptyInfo,
-        code: parsedEmail?.studentId || '',
+        code: student?.studentCode || '',
         firstName: student?.firstName || names.firstName,
         lastName: student?.lastName || names.lastName,
         majorId: student?.majorId || '',
-        admissionYear: parsedEmail?.admissionYear || 0,
-        classGroupId: existingGroup?.id || '',
+        admissionYear: student?.admissionYear || 0,
+        classGroupId: student?.classGroupId || '',
       });
     } else if (user.role === 'teacher') {
       const teacher = teachers.find((item) => item.id === user.subjectId);
@@ -124,11 +110,7 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
     setError('');
     const resolution = resolveMockAuthAccount(selectedEmail, mockAuthUsers);
     if (resolution.error || !resolution.user) {
-      setError(resolution.error || 'ไม่สามารถตรวจสอบบัญชีได้');
-      return;
-    }
-    if (resolution.user.role === 'student' && !students.some((student) => student.id === resolution.user.subjectId && student.accountStatus === 'active')) {
-      setError('ไม่พบรายชื่อนักศึกษาที่เปิดใช้งาน กรุณาติดต่อผู้ดูแลระบบ');
+      setError(resolution.domain === 'student' ? 'ไม่พบข้อมูลนักศึกษาที่มีสิทธิ์ลงทะเบียน กรุณาติดต่อผู้ดูแลระบบ' : resolution.error || 'ไม่สามารถตรวจสอบบัญชีได้');
       return;
     }
     if (resolution.user.registered) {
@@ -141,6 +123,13 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
       setError('ไม่เปิดให้ลงทะเบียนบัญชีผู้ดูแลระบบด้วยตนเอง');
       return;
     }
+    if (resolution.user.role === 'student') {
+      const eligibilityError = studentRegistrationError(resolution.user, students, academicState);
+      if (eligibilityError) {
+        setError(eligibilityError);
+        return;
+      }
+    }
     const sameAccount = target?.id === resolution.user.id;
     setTarget(resolution.user);
     if (!sameAccount) {
@@ -152,14 +141,8 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
 
   const validateInfo = () => {
     if (!target) return 'กรุณาเลือกบัญชี';
+    if (target.role === 'student') return studentRegistrationError(target, students, academicState) || '';
     if (!info.code.trim() || !info.firstName.trim() || !info.lastName.trim()) return 'กรุณากรอกข้อมูลผู้ใช้ให้ครบถ้วน';
-    if (target.role === 'student') {
-      if (!parsedStudentEmail) return 'ไม่สามารถอ่านรหัสนักศึกษาจากอีเมลนี้ได้';
-      if (info.code !== parsedStudentEmail.studentId || info.admissionYear !== parsedStudentEmail.admissionYear) return 'ข้อมูลรหัสนักศึกษาและปีที่เข้าศึกษาต้องมาจากอีเมลมหาวิทยาลัย';
-      if (!info.majorId) return 'กรุณาเลือกสาขาวิชา';
-      if (!yearLevel?.isValid) return 'ไม่สามารถคำนวณชั้นปีจากปีที่เข้าศึกษาได้';
-      if (info.classGroupId && !availableGroups.some((group) => group.id === info.classGroupId)) return 'กลุ่มเรียนไม่ตรงกับสาขาวิชาและปีที่เข้าศึกษา';
-    }
     if (target.role === 'teacher') {
       if (!info.facultyId) return 'กรุณาเลือกคณะ';
       if (!info.departmentId || !availableDepartments.some((item) => item.id === info.departmentId)) return 'กรุณาเลือกภาควิชาให้ตรงกับคณะ';
@@ -209,24 +192,7 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
     }
     const fullName = `${info.firstName.trim()} ${info.lastName.trim()}`.trim();
     let profileSaved = true;
-    if (target.role === 'student') {
-      if (!parsedStudentEmail) {
-        setError('ไม่สามารถอ่านรหัสนักศึกษาจากอีเมลนี้ได้');
-        return;
-      }
-      profileSaved = updateStudent(target.subjectId, {
-        email: target.email,
-        studentCode: parsedStudentEmail.studentId,
-        fullName,
-        firstName: info.firstName.trim(),
-        lastName: info.lastName.trim(),
-        majorId: info.majorId,
-        admissionYear: parsedStudentEmail.admissionYear,
-        classGroupId: info.classGroupId || undefined,
-        faceReferenceStatus: 'available',
-        isFirstTime: false,
-      });
-    } else if (target.role === 'teacher') {
+    if (target.role === 'teacher') {
       profileSaved = updateTeacher(target.subjectId, {
         email: target.email,
         teacherCode: info.code.trim(),
@@ -296,19 +262,19 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="text-xs font-semibold text-slate-700">อีเมล<input readOnly value={target.email} className={`${inputClass} mt-1 bg-slate-50`} /></label>
           <label className="text-xs font-semibold text-slate-700">{target.role === 'student' ? 'รหัสนักศึกษา' : target.role === 'teacher' ? 'รหัสบุคลากร/อาจารย์' : 'รหัสผู้ดูแลระบบ'}<input aria-label={target.role === 'student' ? 'รหัสนักศึกษา' : target.role === 'teacher' ? 'รหัสบุคลากร/อาจารย์' : 'รหัสผู้ดูแลระบบ'} readOnly={target.role === 'student'} value={info.code} onChange={(event) => setInfo({ ...info, code: event.target.value })} className={`${inputClass} mt-1 ${target.role === 'student' ? 'bg-slate-100' : ''}`} /></label>
-          <label className="text-xs font-semibold text-slate-700">ชื่อ<input value={info.firstName} onChange={(event) => setInfo({ ...info, firstName: event.target.value })} className={`${inputClass} mt-1`} /></label>
-          <label className="text-xs font-semibold text-slate-700">นามสกุล<input value={info.lastName} onChange={(event) => setInfo({ ...info, lastName: event.target.value })} className={`${inputClass} mt-1`} /></label>
+          <label className="text-xs font-semibold text-slate-700">ชื่อ<input readOnly={target.role === 'student'} value={info.firstName} onChange={(event) => setInfo({ ...info, firstName: event.target.value })} className={`${inputClass} mt-1`} /></label>
+          <label className="text-xs font-semibold text-slate-700">นามสกุล<input readOnly={target.role === 'student'} value={info.lastName} onChange={(event) => setInfo({ ...info, lastName: event.target.value })} className={`${inputClass} mt-1`} /></label>
         </div>
 
         {target.role === 'student' && <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <label htmlFor="registration-major" className="block text-xs font-semibold text-slate-700">สาขาวิชา<select id="registration-major" aria-label="สาขาวิชา" value={info.majorId} onChange={(event) => setInfo({ ...info, majorId: event.target.value, classGroupId: '' })} className={`${inputClass} mt-1`}><option value="">เลือกสาขาวิชา</option>{availableMajors.map((major) => <option key={major.id} value={major.id}>[{major.code}] {major.name}</option>)}</select></label>
+          <label htmlFor="registration-major" className="block text-xs font-semibold text-slate-700">สาขาวิชา<input id="registration-major" readOnly value={selectedMajor ? `[${selectedMajor.code}] ${selectedMajor.name}` : "—"} className={`${inputClass} mt-1 bg-slate-100`} /></label>
+          <p className="text-xs text-slate-500">ตรวจสอบข้อมูลตามรายชื่อนักศึกษา หากต้องแก้ไข กรุณาติดต่อผู้ดูแลระบบ</p>
           {selectedMajor && <p className="text-xs text-slate-500">{selectedFaculty?.name || '—'} → {selectedDepartment?.name || '—'}</p>}
           <div className="grid gap-4 sm:grid-cols-3">
-            <label htmlFor="registration-admission-year" className="text-xs font-semibold text-slate-700">ปีที่เข้าศึกษา<input id="registration-admission-year" aria-label="ปีที่เข้าศึกษา" readOnly value={studentAdmissionYear ? `${studentAdmissionYear} (ปีที่เข้าศึกษา ${getAdmissionCode(studentAdmissionYear)})` : 'ไม่สามารถอ่านจากอีเมลได้'} className={`${inputClass} mt-1 bg-slate-100`} /></label>
+            <label htmlFor="registration-admission-year" className="text-xs font-semibold text-slate-700">ปีที่เข้าศึกษา<input id="registration-admission-year" aria-label="ปีที่เข้าศึกษา" readOnly value={studentAdmissionYear ? `${studentAdmissionYear} (ปีที่เข้าศึกษา ${getAdmissionCode(studentAdmissionYear)})` : 'ไม่พบข้อมูล'} className={`${inputClass} mt-1 bg-slate-100`} /></label>
             <label htmlFor="registration-year-level" className="text-xs font-semibold text-slate-700">ชั้นปี<input id="registration-year-level" aria-label="ชั้นปี" readOnly value={yearLevel?.formattedYearLevel || 'คำนวณอัตโนมัติ'} className={`${inputClass} mt-1 bg-slate-100`} /></label>
-            <label htmlFor="registration-class-group" className="text-xs font-semibold text-slate-700">กลุ่มเรียน<select id="registration-class-group" aria-label="กลุ่มเรียน" disabled={!info.majorId || !studentAdmissionYear || availableGroups.length === 0} value={info.classGroupId} onChange={(event) => setInfo({ ...info, classGroupId: event.target.value })} className={`${inputClass} mt-1`}><option value="">{info.majorId && studentAdmissionYear && availableGroups.length === 0 ? 'ยังไม่มีกลุ่มเรียนสำหรับสาขาและปีที่เข้าศึกษานี้' : 'ยังไม่กำหนด'}</option>{availableGroups.map((group) => <option key={group.id} value={group.id}>{group.code}</option>)}</select></label>
+            <label htmlFor="registration-class-group" className="text-xs font-semibold text-slate-700">กลุ่มเรียน<input id="registration-class-group" readOnly value={selectedGroup?.code || "ยังไม่กำหนด"} className={`${inputClass} mt-1 bg-slate-100`} /></label>
           </div>
-          {info.majorId && studentAdmissionYear && availableGroups.length === 0 && <p className="text-xs font-medium text-amber-700">ยังไม่มีกลุ่มเรียนสำหรับสาขาและปีที่เข้าศึกษานี้</p>}
         </div>}
 
         {target.role === 'teacher' && <div className="grid gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">

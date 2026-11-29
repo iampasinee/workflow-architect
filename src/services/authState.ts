@@ -66,7 +66,7 @@ export const initialMockAuthUsers: MockAuthUser[] = [
   },
   {
     id: 'auth_student_registered',
-    email: 's6410123457@email.kmutnb.ac.th',
+    email: 's6710123457@email.kmutnb.ac.th',
     role: 'student',
     subjectId: 'std_0002',
     registered: true,
@@ -102,21 +102,21 @@ export const initialMockAuthUsers: MockAuthUser[] = [
 ];
 
 export const mockGoogleAccountOptions: MockGoogleAccountOption[] = [
-  { email: 's6701011500167@email.kmutnb.ac.th', label: 'นักศึกษา — ยังไม่ลงทะเบียน' },
-  { email: 's6410123457@email.kmutnb.ac.th', label: 'นักศึกษา — ลงทะเบียนแล้ว' },
   { email: 'teacher@itm.kmutnb.ac.th', label: 'อาจารย์ — ยังไม่ลงทะเบียน' },
   { email: 'anucha@itm.kmutnb.ac.th', label: 'อาจารย์ — ลงทะเบียนแล้ว' },
   { email: 'admin@itm.kmutnb.ac.th', label: 'ผู้ดูแลระบบ — บัญชีที่ระบบกำหนดไว้' },
   { email: 'student@email.kmutnb.ac.th', label: 'รูปแบบบัญชีนักศึกษาไม่ถูกต้อง — สำหรับทดสอบ' },
+  { email: 's6709999999999@email.kmutnb.ac.th', label: 'บัญชีนักศึกษาสำหรับทดสอบกรณีไม่มีรายชื่อ' },
   { email: 'user@gmail.com', label: 'บัญชีไม่รองรับ — สำหรับทดสอบ' },
 ];
 
 const legacyMockAuthEmailsById: Record<string, string[]> = {
-  auth_student_new: ['6410123456@email.kmutnb.ac.th'],
-  auth_student_registered: ['6410123457@email.kmutnb.ac.th'],
+  auth_student_new: ['6410123456@email.kmutnb.ac.th', 's6410123456@email.kmutnb.ac.th'],
+  auth_student_registered: ['6410123457@email.kmutnb.ac.th', 's6410123457@email.kmutnb.ac.th'],
 };
 
 export const normalizeAuthEmail = (email: string): string => email.trim().toLowerCase();
+export const normalizeStudentCode = (code: string): string => code.trim().replace(/-/g, '');
 
 export const parseStudentUniversityEmail = (email: string): ParsedStudentUniversityEmail | null => {
   const normalizedEmail = normalizeAuthEmail(email);
@@ -175,11 +175,22 @@ export const authenticateMockAccount = (email: string, password: string, users: 
   return { ...resolution, error: undefined };
 };
 
-export const studentAuthSeeds = (students: { id: string; studentCode: string }[]): MockAuthUser[] => {
-  const seeds = [...initialMockAuthUsers];
+export const studentAuthSeeds = (students: { id: string; studentCode: string; email: string }[]): MockAuthUser[] => {
+  const seeds = initialMockAuthUsers.map((user) => {
+    if (user.role !== 'student') return user;
+    const master = students.find((student) => student.id === user.subjectId);
+    const email = normalizeAuthEmail(master?.email || '');
+    if (master && parseStudentUniversityEmail(email)?.studentId === normalizeStudentCode(master.studentCode)) return { ...user, email };
+    // Keep the historical registered persona usable on its original persisted demo roster.
+    if (user.id === 'auth_student_registered' && master?.studentCode === '6410123457' && email === '6410123457@icit.university.ac.th') {
+      return { ...user, email: 's6410123457@email.kmutnb.ac.th' };
+    }
+    return user;
+  });
   for (const student of students) {
-    const email = 's' + student.studentCode + '@email.kmutnb.ac.th';
-    if (!parseStudentUniversityEmail(email) || seeds.some((user) => user.subjectId === student.id || user.email === email)) continue;
+    const email = normalizeAuthEmail(student.email);
+    if (parseStudentUniversityEmail(email)?.studentId !== normalizeStudentCode(student.studentCode) ||
+        seeds.some((user) => user.subjectId === student.id || user.email === email)) continue;
     seeds.push({ id: 'auth_roster_' + student.id, email, subjectId: student.id, role: 'student', registered: false, faceEnrollmentStatus: 'not_started' });
   }
   return seeds;

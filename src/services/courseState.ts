@@ -1,6 +1,6 @@
 import { AcademicState } from '../types/academic';
 import { Course, ExamSession, SectionCohort, Student, Teacher } from '../types';
-import { CourseInput, LocatedSection, SectionInput } from '../types/course';
+import { CourseInput, CourseTerm, LocatedSection, SectionInput } from '../types/course';
 import { academicSettings } from '../utils/academicYear';
 import { isAcademicPathActive, legacyGroupToCohort } from './academicState';
 import { resolveAcademicGroupId } from '../data/academicStructure';
@@ -12,6 +12,34 @@ export { sectionIdOf } from './sectionIdentity';
 const stamp = '2026-09-17T00:00:00.000Z';
 export const courseOfferingSettings = { currentSemester: 1 as const };
 const normalizeYear = (year: number) => year > 0 && year < 2500 ? year + 543 : year;
+
+export const isInCourseTerm = (section: Pick<Course['sections'][number], 'academicYear' | 'semester'>, term: CourseTerm) =>
+  normalizeYear(section.academicYear) === term.academicYear && String(section.semester) === String(term.semester);
+
+export function courseOfferingsForTerm(courses: Course[], term: CourseTerm) {
+  return courses.flatMap((course) => {
+    const sections = course.sections.filter((section) => isInCourseTerm(section, term));
+    const planned = Boolean(course.plannedTerms?.some((item) => isInCourseTerm(item, term)));
+    if (!planned && !sections.length) return [];
+    const activeSections = sections.filter((section) => section.status !== 'inactive');
+    const teacherIds = [...new Set(activeSections.flatMap((section) =>
+      [section.primaryTeacherId || section.teacherId, ...(section.coTeacherIds || [])]).filter(Boolean))];
+    return [{ course, sections, activeSections, teacherIds, planned }];
+  });
+}
+
+export function changeCoursePlan(courses: Course[], courseId: string, term: CourseTerm, action: 'add' | 'remove'): Course[] {
+  const course = courses.find((item) => item.id === courseId);
+  if (!course) throw new Error('ไม่พบรายวิชา');
+  if (!Number.isSafeInteger(term.academicYear) || term.academicYear < 2500 || term.academicYear > 2599 ||
+      !([1, 2, 'summer'] as const).includes(term.semester)) throw new Error('ปีหรือภาคการศึกษาไม่ถูกต้อง');
+  const offering = courseOfferingsForTerm([course], term)[0];
+  if (action === 'add' && (offering || course.status !== 'active')) throw new Error('มีการเปิดสอนในภาคนี้แล้ว หรือรายวิชาปิดใช้งาน');
+  if (action === 'remove' && (!offering?.planned || offering.sections.length)) throw new Error('ลบแผนได้เฉพาะภาคที่ยังไม่มีตอนเรียน');
+  const plannedTerms = (course.plannedTerms || []).filter((item) => !isInCourseTerm(item, term));
+  if (action === 'add') plannedTerms.push(term);
+  return courses.map((item) => item.id === courseId ? { ...item, plannedTerms } : item);
+}
 
 export const cohortKey = (cohort: SectionCohort) => `${cohort.majorId}:${cohort.admissionYear}`;
 const normalizeGroupIds = (ids?: string[]) => [...new Set(ids || [])].sort();
@@ -187,6 +215,7 @@ export const saveCourse = (courses: Course[], academic: AcademicState, raw: Cour
     status: raw.status,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
+    plannedTerms: existing?.plannedTerms,
     sections: existing?.sections || [],
   };
   return id ? courses.map((item) => item.id === id ? record : item) : [record, ...courses];
@@ -195,9 +224,11 @@ export const saveCourse = (courses: Course[], academic: AcademicState, raw: Cour
 export const sectionReassignmentError = (courses: Course[], exams: ExamSession[], raw: SectionInput, id?: string): string | undefined => {
   if (!id) return undefined;
   const located = findSection(courses, id);
-  if (!located || located.course.id === raw.courseId) return undefined;
+  if (!located || (located.course.id === raw.courseId && isInCourseTerm(located.section, raw))) return undefined;
   return exams.some((exam) => examReferencesSection(exam, located.course, located.section))
-    ? 'ไม่สามารถย้ายตอนเรียนไปยังรายวิชาอื่นได้ เนื่องจากมีข้อมูลการสอบอ้างอิงอยู่'
+    ? located.course.id !== raw.courseId
+      ? 'ไม่สามารถย้ายตอนเรียนไปยังรายวิชาอื่นได้ เนื่องจากมีข้อมูลการสอบอ้างอิงอยู่'
+      : 'ไม่สามารถย้ายภาคหรือปีการศึกษาของตอนเรียนที่มีข้อมูลการสอบอ้างอิง'
     : undefined;
 };
 
@@ -400,7 +431,8 @@ export const sectionStudentCount = (students: Student[], section: Course['sectio
 
 export const courseDeleteError = (course: Course, exams: ExamSession[]) =>
   course.sections.length || exams.some((exam) => exam.courseId === course.id)
-    ? 'ไม่สามารถลบรายวิชานี้ได้ เนื่องจากมีตอนเรียนหรือข้อมูลการสอบอ้างอิงอยู่ กรุณาปิดใช้งานแทน' : undefined;
+    ? 'ไม่สามารถลบรายวิชานี้ได้ เนื่องจากมีตอนเรียนหรือข้อมูลการสอบอ้างอิงอยู่ กรุณาปิดใช้งานแทน'
+    : course.plannedTerms?.length ? 'กรุณาลบแผนเปิดสอนของรายวิชาก่อนลบ' : undefined;
 
 export const sectionDeleteError = (course: Course, section: Course['sections'][number], exams: ExamSession[]) =>
   exams.some((exam) => examReferencesSection(exam, course, section))

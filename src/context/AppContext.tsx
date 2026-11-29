@@ -5,8 +5,9 @@ import { teacherCanManageSection } from '../services/courseState';
 import { examTimeCommandError } from '../services/examCommand';
 import { allocateEntityId } from '../services/entityIdentity';
 import { examSection, migrateExamSections, sectionIdOf } from '../services/sectionIdentity';
-import { calculateYearLevelFromAdmissionYear, useAcademicYear, withCalculatedStudentYear, withoutStudentYear } from '../utils/academicYear';
+import { useAcademicYear, withCalculatedStudentYear, withoutStudentYear } from '../utils/academicYear';
 import { reviewNewStudents } from '../services/rosterImport';
+import { createStudentMaster, studentAcademicError, studentIdentityError, studentIdentityMatches, studentRegistrationError, type StudentImportContext } from '../services/studentMaster';
 import { addCs301DemoCoTeacher } from '../data/teacherCourseDemo';
 import { RoomState, RoomAction, RoomActionResult } from '../types/rooms';
 import { FaceEnrollmentStatus, MockAuthUser } from '../types/auth';
@@ -17,16 +18,18 @@ import {
   initialMockAuthUsers,
   migrateMockAuthUsers, studentAuthSeeds,
   mockAuthStorageKey,
+  normalizeAuthEmail, normalizeStudentCode,
 } from '../services/authState';
-import { CourseActionResult, CourseInput, SectionInput } from '../types/course';
+import { CourseActionResult, CourseInput, CourseTerm, SectionInput } from '../types/course';
 import {
-  addStudentToSection as addStudentEnrollment, courseDeleteError, coursesForStudent, coursesForTeacher,
+  addStudentToSection as addStudentEnrollment, changeCoursePlan, courseDeleteError, coursesForStudent, coursesForTeacher,
   enrollmentExamReferenceError,
   findSection, findStudentEnrollmentInCourse, migrateCourses,
   moveStudentBetweenSections as moveStudentEnrollment, saveCourse, saveSection, sectionDeleteError, sectionReassignmentError,
   snapshotAffectedExamRosters, studentMatchesExamSection, studentMatchesSection, validateCourseInput, validateSectionInput,
 } from '../services/courseState';
 import { openPersistence, readCollection } from '../services/browserPersistence';
+import { upgradeDemoMajorNames, upgradeLegacyAcademicDemo } from '../services/academicDemoMigration';
 import React, { createContext, useContext, useState, useLayoutEffect, useMemo, ReactNode } from 'react';
 import {
   Role,
@@ -155,10 +158,10 @@ interface AppContextType {
 
   // Student Actions
   addStudent: (student: Omit<Student, 'id'>) => boolean;
-  importStudents: (table: string[][], majorId: string, admissionYear: number) => AcademicResult;
+  importStudents: (table: string[][], scope: StudentImportContext) => AcademicResult & { created?: number; skipped?: number };
   updateStudent: (id: string, updates: Partial<Student>) => boolean;
   deleteStudent: (id: string) => boolean;
-  updateAccountStatus: (id: string, status: AccountStatus, reason?: string) => void;
+  updateAccountStatus: (id: string, status: AccountStatus, reason?: string) => boolean;
   updateFaceReference: (id: string, url: string) => void;
 
   // Teacher Actions
@@ -178,6 +181,7 @@ interface AppContextType {
   updateCourse: (id: string, updates: Partial<Course>) => void;
   deleteCourse: (id: string) => boolean;
   saveCourseRecord: (input: CourseInput, id?: string) => CourseActionResult;
+  saveCoursePlan: (courseId: string, term: CourseTerm, action: 'add' | 'remove') => CourseActionResult;
   saveSectionRecord: (input: SectionInput, id?: string) => CourseActionResult;
   deleteSectionRecord: (sectionId: string) => CourseActionResult;
   setSectionStatus: (sectionId: string, status: 'active' | 'inactive') => CourseActionResult;
@@ -234,7 +238,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return getTranslation(key, language, fallback);
   };
 
-  const [persistence] = useState(() => openPersistence(localStorage));
+  const [persistence] = useState(() => {
+    const store = openPersistence(localStorage);
+    upgradeLegacyAcademicDemo(localStorage, store);
+    upgradeDemoMajorNames(localStorage, store);
+    return store;
+  });
   const safeParse = <T,>(key: string, fallback: T) => readCollection(localStorage, key, fallback);
 
   // Load initial from localStorage if available
@@ -259,7 +268,9 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (localStorage.getItem(seedMigrationKey) !== 'complete') {
       const existingIds = new Set(storedStudents.map((student) => student.id));
       const academicSamples = initialStudents.filter((student) =>
-        student.id.startsWith('std_inet_') || student.id.startsWith('std_ine_'));
+        (student.id.startsWith('std_inet_') || student.id.startsWith('std_ine_')) &&
+        storedAcademicState.majors.some((major) => major.id === student.majorId) &&
+        !storedStudents.some((item) => studentIdentityMatches(student, item)));
       mergedStudents = [
         ...storedStudents,
         ...academicSamples.filter((student) => !existingIds.has(student.id)),
@@ -374,14 +385,14 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   useLayoutEffect(() => {
     persistence.commit({
       securelab_academic_state: JSON.stringify(academicState),
-      securelab_academic_schema_version: '5',
+      securelab_academic_schema_version: /^[1-4]$/.test(localStorage.getItem('securelab_academic_schema_version') || '') ? '5' : '7',
       securelab_academic_mock_students_v1: 'complete',
       securelab_cs301_teacher_demo_v1: 'complete',
       securelab_language: 'th',
       securelab_students: JSON.stringify(students.map(withoutStudentYear)),
       securelab_teachers: JSON.stringify(teachers),
       securelab_admins: JSON.stringify(admins),
-      [mockAuthStorageKey]: JSON.stringify(mockAuthUsers),
+      [mockAuthStorageKey]: JSON.stringify(storedAuthUsers),
       securelab_room_state: JSON.stringify(roomState),
       securelab_courses: JSON.stringify(storedCourses),
       securelab_exams: JSON.stringify(storedExamSessions),
@@ -392,7 +403,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       securelab_security_rules: JSON.stringify(securityRules),
       securelab_audit_log: JSON.stringify(auditLogs),
     });
-  }, [persistence, academicState, students, teachers, admins, mockAuthUsers, roomState, storedCourses,
+  }, [persistence, academicState, students, teachers, admins, storedAuthUsers, roomState, storedCourses,
     storedExamSessions, seatAssignments, submissions, demoSubmissionAttempts, violations, securityRules, auditLogs]);
 
   // Toast Helpers
@@ -410,9 +421,20 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const completeMockRegistration = (userId: string, faceStatus: FaceEnrollmentStatus, password: string, confirmation: string) => {
     const account = mockAuthUsers.find((user) => user.id === userId);
-    if (account?.role === 'student' && !students.some((student) => student.id === account.subjectId && student.accountStatus === 'active')) return { success: false, error: 'ไม่พบรายชื่อนักศึกษาที่เปิดใช้งาน' };
+    if (account?.role === 'student') {
+      const error = studentRegistrationError(account, students, academicState);
+      if (error) return { success: false, error };
+    }
     const result = completeMockRegistrationState(mockAuthUsers, userId, faceStatus, password, confirmation);
-    if (result.success) setMockAuthUsers(result.users);
+    if (result.success) {
+      const next = [...storedAuthUsers.filter((user) => user.id !== userId), result.users.find((user) => user.id === userId)!];
+      try {
+        persistence.commit({ [mockAuthStorageKey]: JSON.stringify(next) });
+      } catch {
+        return { success: false, error: 'ยังยืนยันการบันทึกบัญชีไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ' };
+      }
+      setMockAuthUsers(next);
+    }
     return { success: result.success, error: result.error };
   };
 
@@ -512,57 +534,77 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const reassignment = selected.filter((student) => student.classGroupId && student.classGroupId !== group.id);
     if (reassignment.length && !allowReassign) return academicFailure('พบนักศึกษาที่อยู่ในกลุ่มอื่น กรุณายืนยันการย้ายกลุ่ม');
     const selectedIds = new Set(studentIds);
-    setStudents((current) => current.map((student) => selectedIds.has(student.id) ? { ...student, classGroupId: group.id, classGroup: group.code } : student));
+    try {
+      commitStudents(students.map((student) => selectedIds.has(student.id) ? { ...student, classGroupId: group.id, classGroup: group.code } : student));
+    } catch {
+      return academicFailure('ยังยืนยันการบันทึกกลุ่มเรียนไม่ได้ กรุณาโหลดหน้าใหม่');
+    }
     setCurrentStudent((current) => current && selectedIds.has(current.id) ? { ...current, classGroupId: group.id, classGroup: group.code } : current);
     showToast(reassignment.length ? 'ย้ายกลุ่มนักศึกษาสำเร็จ' : 'เพิ่มนักศึกษาเข้ากลุ่มสำเร็จ', `ดำเนินการกับนักศึกษา ${selected.length} คน`, 'success');
     return { success: true };
   };
 
   // Student CRUD
-  const importStudents = (table: string[][], majorId: string, admissionYear: number): AcademicResult => {
+  const commitStudents = (next: Student[]) => {
+    const previous = new Map<string, Student>(students.map((student) => [student.id, student]));
+    const changed = next.filter((student) => student !== previous.get(student.id));
+    const affected = storedCourses.flatMap((course) => course.sections.filter((section) => changed.some((student) => {
+      const before = previous.get(student.id);
+      return Boolean(before && studentMatchesSection(before, section)) !== studentMatchesSection(student, section);
+    })).map((section) => sectionIdOf(course.id, section)));
+    const exams = snapshotAffectedExamRosters(storedExamSessions, storedCourses, students, affected);
+    const examsChanged = exams.some((exam, index) => exam !== storedExamSessions[index]);
+    persistence.commit({
+      securelab_students: JSON.stringify(next.map(withoutStudentYear)),
+      ...(examsChanged ? { securelab_exams: JSON.stringify(exams) } : {}),
+    });
+    if (examsChanged) setExamSessions(exams);
+    setStudents(next);
+  };
+
+  const importStudents = (table: string[][], scope: StudentImportContext): ReturnType<AppContextType['importStudents']> => {
     if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return { success: false, error: 'เฉพาะผู้ดูแลระบบที่เปิดใช้งาน' };
-    if (!isAcademicPathActive(academicState, 'majors', majorId)) return { success: false, error: 'กรุณาเลือกสาขาวิชาที่เปิดใช้งาน' };
-    const year = calculateYearLevelFromAdmissionYear(admissionYear, currentAcademicYear);
-    if (!year.isValid) return { success: false, error: year.errorMessage };
+    const scopeError = studentAcademicError(academicState, scope);
+    if (scopeError) return { success: false, error: scopeError };
     try {
-      const rows = reviewNewStudents(table, students, mockAuthUsers.map((user) => user.email));
+      const rows = reviewNewStudents(table, students, mockAuthUsers, academicState, scope);
       const invalid = rows.find((row) => row.error);
-      if (invalid) return { success: false, error: `แถว ${invalid.line}: ${invalid.error}` };
-      const records = rows.map(({ studentCode, fullName, email }) => {
-        const [firstName, ...surname] = fullName.split(/\s+/);
-        const student: Student = {
-          id: crypto.randomUUID(), studentCode, fullName, email, firstName, lastName: surname.join(' '),
-          majorId, admissionYear, year: year.yearLevel, faculty: '', department: '',
-          faceReferenceUrl: '', faceReferenceStatus: 'missing', accountStatus: 'active', isFirstTime: true,
-        };
-        return { ...student, ...studentAcademicFields(academicState, student) };
-      });
-      setStudents((current) => [...records, ...current]);
-      showToast('นำเข้านักศึกษาสำเร็จ', `เพิ่มนักศึกษา ${records.length} คน`, 'success');
-      return { success: true };
+      if (invalid) return { success: false, error: `แถว ${invalid.line} · ${invalid.error}` };
+      const records = rows.filter((row) => row.status === 'NEW_VALID').map((row) => createStudentMaster(row, scope, academicState));
+      if (records.length) {
+        try {
+          commitStudents([...records, ...students]);
+        } catch {
+          return { success: false, error: 'ยังยืนยันการบันทึกรายชื่อไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบก่อนนำเข้าอีกครั้ง' };
+        }
+      }
+      const skipped = rows.length - records.length;
+      showToast('ตรวจรับรายชื่อนักศึกษาเรียบร้อย', `เพิ่ม ${records.length} คน · ข้าม ${skipped} แถว`, 'success');
+      return { success: true, created: records.length, skipped };
     } catch (error) {
       return { success: false, error: error instanceof Error ? error.message : 'ตรวจสอบไฟล์ไม่สำเร็จ' };
     }
   };
 
   const addStudent = (newStd: Omit<Student, 'id'>) => {
-    if (!newStd.majorId || !isAcademicPathActive(academicState, 'majors', newStd.majorId)) {
-      showToast('ไม่สามารถเพิ่มนักศึกษาได้', 'กรุณาเลือกสาขาวิชาที่เปิดใช้งาน', 'error');
+    if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return false;
+    const identity = { ...newStd, studentCode: normalizeStudentCode(newStd.studentCode), email: normalizeAuthEmail(newStd.email) };
+    const scope = { majorId: newStd.majorId || '', admissionYear: newStd.admissionYear || 0, classGroupId: newStd.classGroupId };
+    const error = studentIdentityError(identity) || studentAcademicError(academicState, scope) ||
+      (students.some((student) => studentIdentityMatches(identity, student)) || mockAuthUsers.some((user) => normalizeAuthEmail(user.email) === identity.email)
+        ? 'มีรหัสนักศึกษาหรืออีเมลนี้ในระบบแล้ว' : undefined);
+    if (error) {
+      showToast('ไม่สามารถเพิ่มนักศึกษาได้', error, 'error');
       return false;
     }
-    if (!Number.isSafeInteger(newStd.admissionYear) || !newStd.admissionYear || newStd.admissionYear > currentAcademicYear) {
-      showToast('ไม่สามารถเพิ่มนักศึกษาได้', 'กรุณากรอกปีการศึกษาที่เข้าที่ถูกต้อง', 'error');
+    const created = { ...createStudentMaster(identity, scope, academicState), accountStatus: newStd.accountStatus };
+    try {
+      commitStudents([created, ...students]);
+    } catch {
+      showToast('ยังยืนยันการบันทึกรายชื่อไม่ได้', 'กรุณาโหลดหน้าใหม่เพื่อตรวจสอบข้อมูล', 'error');
       return false;
     }
-    const groupError = validateStudentClassGroup(academicState, newStd);
-    if (groupError) {
-      showToast('ไม่สามารถเพิ่มนักศึกษาได้', groupError, 'error');
-      return false;
-    }
-    const id = crypto.randomUUID();
-    const created: Student = { ...newStd, ...studentAcademicFields(academicState, { ...newStd, id }), id };
-    setStudents(prev => [created, ...prev]);
-    showToast('เพิ่มนักศึกษาสำเร็จ', `ลงทะเบียน ${created.fullName} (${created.studentCode}) เรียบร้อยแล้ว`, 'success');
+    showToast('เพิ่มนักศึกษาสำเร็จ', `บันทึกรายชื่อ ${created.fullName} (${created.studentCode}) เรียบร้อยแล้ว`, 'success');
     return true;
   };
 
@@ -570,6 +612,19 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     const existing = students.find((student) => student.id === id);
     if (!existing) return false;
     const next = { ...existing, ...updates };
+    if (next.studentCode !== existing.studentCode || next.email !== existing.email) {
+      next.studentCode = normalizeStudentCode(next.studentCode);
+      next.email = normalizeAuthEmail(next.email);
+      const error = studentIdentityError(next) || (students.some((student) => student.id !== id && studentIdentityMatches(next, student)) ||
+        mockAuthUsers.some((account) => normalizeAuthEmail(account.email) === next.email && account.subjectId !== id)
+        ? 'มีรหัสนักศึกษาหรืออีเมลนี้ในระบบแล้ว' : undefined);
+      const boundAccount = mockAuthUsers.find((account) => account.subjectId === id && account.role === 'student' && account.registered);
+      if (error || (boundAccount && normalizeAuthEmail(boundAccount.email) !== next.email)) {
+        showToast('ไม่สามารถบันทึกนักศึกษาได้', error || 'อีเมลผูกกับบัญชีที่ลงทะเบียนแล้ว', 'error');
+        return false;
+      }
+      updates = { ...updates, studentCode: next.studentCode, email: next.email };
+    }
     if (!next.majorId || (next.majorId !== existing.majorId && !isAcademicPathActive(academicState, 'majors', next.majorId))) {
       showToast('ไม่สามารถบันทึกนักศึกษาได้', 'กรุณาเลือกสาขาวิชาที่เปิดใช้งาน', 'error');
       return false;
@@ -584,7 +639,12 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return false;
     }
     updates = { ...updates, ...studentAcademicFields(academicState, next) };
-    setStudents(prev => prev.map(s => s.id === id ? { ...s, ...updates } : s));
+    try {
+      commitStudents(students.map((student) => student.id === id ? { ...student, ...updates } : student));
+    } catch {
+      showToast('ยังยืนยันการบันทึกข้อมูลไม่ได้', 'กรุณาโหลดหน้าใหม่เพื่อตรวจสอบข้อมูล', 'error');
+      return false;
+    }
     if (currentStudent?.id === id) {
       setCurrentStudent(prev => prev ? { ...prev, ...updates } : null);
     }
@@ -593,20 +653,30 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const deleteStudent = (id: string): boolean => {
-    // Check if student has exam assignments or submissions
-    const hasAssignments = seatAssignments.some(sa => sa.studentId === id);
-    if (hasAssignments) {
-      showToast('ไม่สามารถลบนักศึกษาได้', 'นักศึกษามีที่นั่งสอบอยู่ กรุณายกเลิกการกำหนดที่นั่งหรือระงับบัญชีก่อน', 'error');
+    if (!students.some((student) => student.id === id)) return false;
+    const referenced = seatAssignments.some((seat) => seat.studentId === id) ||
+      [...submissions, ...demoSubmissionAttempts, ...violations].some((record) => record.studentId === id) ||
+      storedExamSessions.some((exam) => exam.eligibleStudentIds?.includes(id) || exam.importedStudentIds?.includes(id) ||
+        Object.hasOwn(exam.individualAdjustedMinutes || {}, id) || Object.hasOwn(exam.reopenedStudents || {}, id)) ||
+      auditLogs.some((event) => event.studentId === id) ||
+      storedCourses.some((course) => course.sections.some((section) => section.includedStudentIds?.includes(id) || section.excludedStudentIds?.includes(id))) ||
+      mockAuthUsers.some((account) => account.subjectId === id && account.role === 'student' && account.registered);
+    if (referenced) {
+      showToast('ไม่สามารถลบนักศึกษาได้', 'นักศึกษามีบัญชีที่ลงทะเบียนแล้วหรือมีข้อมูลสอบอ้างอิง กรุณาระงับบัญชีแทน', 'error');
       return false;
     }
-    setStudents(prev => prev.filter(s => s.id !== id));
+    try {
+      commitStudents(students.filter((student) => student.id !== id));
+    } catch {
+      showToast('ยังยืนยันการลบนักศึกษาไม่ได้', 'กรุณาโหลดหน้าใหม่เพื่อตรวจสอบข้อมูล', 'error');
+      return false;
+    }
     showToast('ลบนักศึกษาแล้ว', 'นำข้อมูลออกจากระบบเรียบร้อยแล้ว', 'info');
     return true;
   };
 
-  const updateAccountStatus = (id: string, status: AccountStatus, reason?: string) => {
+  const updateAccountStatus = (id: string, status: AccountStatus, reason?: string) =>
     updateStudent(id, { accountStatus: status, statusReason: reason });
-  };
 
   const updateFaceReference = (id: string, url: string) => {
     updateStudent(id, {
@@ -741,6 +811,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return { success: true, courseId };
   };
 
+  const saveCoursePlan = (courseId: string, term: CourseTerm, action: 'add' | 'remove'): CourseActionResult => {
+    if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return { success: false, error: 'เฉพาะผู้ดูแลระบบที่เปิดใช้งาน' };
+    try {
+      const next = changeCoursePlan(storedCourses, courseId, term, action);
+      persistence.commit({ securelab_courses: JSON.stringify(next) });
+      setCourses(next);
+      return { success: true, courseId };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'ไม่สามารถบันทึกแผนเปิดสอนได้' };
+    }
+  };
+
   const saveSectionRecord = (input: SectionInput, id?: string): CourseActionResult => {
     if (role !== 'admin') return { success: false, error: 'เฉพาะผู้ดูแลระบบเท่านั้น' };
     const reassignmentError = sectionReassignmentError(storedCourses, storedExamSessions, input, id);
@@ -759,6 +841,10 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       return { success: false, error: message };
     }
     const sectionId = id || next.find((course) => course.id === input.courseId)!.sections.at(-1)!.id;
+    if (id) {
+      const exams = snapshotAffectedExamRosters(storedExamSessions, storedCourses, students, [id]);
+      setExamSessions(exams);
+    }
     setCourses(next);
     showToast(id ? 'อัปเดตตอนเรียนแล้ว' : 'เปิดตอนเรียนใหม่แล้ว', 'บันทึกข้อมูลตอนเรียนเรียบร้อยแล้ว', 'success');
     return { success: true, sectionId };
@@ -1364,6 +1450,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         updateCourse,
         deleteCourse,
         saveCourseRecord,
+        saveCoursePlan,
         saveSectionRecord,
         deleteSectionRecord,
         setSectionStatus,

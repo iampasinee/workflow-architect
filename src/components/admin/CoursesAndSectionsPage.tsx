@@ -1,21 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowUpDown, BookOpen, BookPlus, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Eye,
+  AlertTriangle, ArrowUpDown, BookOpen, BookPlus, CalendarDays, Check, ChevronLeft, ChevronRight, Eye,
   Filter, GraduationCap, Pencil, Plus, Search, Trash2, Users,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Course, Section, SectionCohort } from '../../types';
-import { CourseInput, CourseSemester, SectionInput } from '../../types/course';
+import { CourseInput, CourseSemester, CourseTerm, SectionInput } from '../../types/course';
 import { AcademicState } from '../../types/academic';
 import {
-  cohortKey, courseDeleteError, courseOfferingSettings, courseStudentCount, findSection, sectionDeleteError,
+  cohortKey, courseDeleteError, courseOfferingSettings, courseOfferingsForTerm, courseStudentCount, findSection, isInCourseTerm, sectionDeleteError,
   sectionIdOf, sectionStudentCount,
 } from '../../services/courseState';
-import { academicSettings, getAdmissionCode } from '../../utils/academicYear';
-import { isAcademicPathActive } from '../../services/academicState';
+import { academicSettings, getAdmissionCode, useAcademicYear } from '../../utils/academicYear';
+import { formatMajorLabel, isAcademicPathActive } from '../../services/academicState';
 import { Modal } from '../common/Modal';
 
-type Tab = 'courses' | 'sections';
+type Tab = 'courses' | 'offerings' | 'sections';
 type Sort = { key: string; asc: boolean };
 const pageSize = 10;
 const buttonClass = 'inline-flex min-h-9 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40';
@@ -37,8 +37,11 @@ const emptySectionForm = (courseId = ''): SectionInput => ({
 export const CoursesAndSectionsPage: React.FC = () => {
   const {
     courses, academicState, teachers, students, examSessions, saveCourseRecord, saveSectionRecord,
-    deleteCourse, deleteSectionRecord, setSectionStatus,
+    deleteCourse, deleteSectionRecord, setSectionStatus, saveCoursePlan,
   } = useApp();
+  const currentYear = useAcademicYear();
+  const [planCourseId, setPlanCourseId] = useState<string | null>(null);
+  const [cancelPlanId, setCancelPlanId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('courses');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -48,6 +51,7 @@ export const CoursesAndSectionsPage: React.FC = () => {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [courseFilter, setCourseFilter] = useState('');
   const [teacherFilter, setTeacherFilter] = useState('');
+  const [cohortFilter, setCohortFilter] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'code', asc: true });
   const [page, setPage] = useState(1);
   const [courseEditor, setCourseEditor] = useState<Course | 'new' | null>(null);
@@ -61,21 +65,26 @@ export const CoursesAndSectionsPage: React.FC = () => {
   const [error, setError] = useState('');
 
   const allSections = useMemo(() => courses.flatMap((course) => course.sections.map((section) => ({ course, section, id: sectionIdOf(course.id, section) }))), [courses]);
-  const activeSections = allSections.filter(({ section }) => section.status !== 'inactive');
-  const currentSections = activeSections.filter(({ section }) => section.academicYear === academicSettings.currentAcademicYear && String(section.semester) === String(courseOfferingSettings.currentSemester));
-  const assignedTeachers = new Set(activeSections.flatMap(({ section }) => [section.primaryTeacherId || section.teacherId, ...(section.coTeacherIds || [])]).filter(Boolean));
-  const enrolledCohorts = new Set(activeSections.flatMap(({ section }) => (section.cohorts || []).map(cohortKey)));
+  const selectedTerm: CourseTerm = {
+    academicYear: Number(yearFilter) || currentYear,
+    semester: semesterFilter === 'summer' ? 'summer' : semesterFilter === '2' ? 2 : courseOfferingSettings.currentSemester,
+  };
+  const offerings = courseOfferingsForTerm(courses, selectedTerm);
+  const teachersInTerm = new Set(offerings.flatMap((row) => row.teacherIds));
+  const termLabel = `${semesterLabel(selectedTerm.semester)} / ${selectedTerm.academicYear}`;
   const metrics = [
-    { label: 'รายวิชาทั้งหมด', value: courses.length, unit: 'วิชา', icon: BookOpen, color: 'text-blue-600', iconBg: 'bg-blue-50' },
-    { label: 'รายวิชาที่เปิดใช้งาน', value: courses.filter((course) => course.status === 'active').length, unit: 'วิชา', icon: CheckCircle2, color: 'text-teal-600', iconBg: 'bg-teal-50' },
-    { label: 'ตอนเรียนภาคปัจจุบัน', value: currentSections.length, unit: `ตอนเรียน (${courseOfferingSettings.currentSemester}/${academicSettings.currentAcademicYear})`, icon: CalendarDays, color: 'text-indigo-600', iconBg: 'bg-indigo-50' },
-    { label: 'อาจารย์ผู้สอน', value: assignedTeachers.size, unit: 'ท่าน', icon: GraduationCap, color: 'text-amber-600', iconBg: 'bg-amber-50' },
-    { label: 'กลุ่มรหัสที่ลงทะเบียน', value: enrolledCohorts.size, unit: 'รายการ', icon: Users, color: 'text-violet-600', iconBg: 'bg-violet-50' },
-    { label: 'ยังไม่มีอาจารย์', value: allSections.filter(({ section }) => !(section.primaryTeacherId || section.teacherId)).length, unit: 'ตอนเรียน', icon: AlertTriangle, color: 'text-red-600', iconBg: 'bg-red-100', warning: true },
+    { label: 'รายวิชาทั้งหมด', value: courses.length, icon: BookOpen, color: 'text-blue-600' },
+    { label: 'รายวิชาที่เปิดสอนหรือวางแผน', value: offerings.length, icon: CalendarDays, color: 'text-indigo-600' },
+    { label: 'ตอนเรียนในภาคที่เลือก', value: offerings.reduce((sum, row) => sum + row.sections.length, 0), icon: Users, color: 'text-violet-600' },
+    { label: 'อาจารย์ผู้สอนในภาคที่เลือก', value: teachersInTerm.size, icon: GraduationCap, color: 'text-amber-600' },
   ];
   const departments = academicState.departments.filter((department) => !facultyFilter || department.facultyId === facultyFilter);
   const activeTeachers = teachers.filter((teacher) => teacher.accountStatus === 'active');
-  const sectionYears = [...new Set<number>(allSections.map(({ section }) => Number(section.academicYear)))].sort((a, b) => b - a);
+  const sectionYears = [...new Set([
+    ...Array.from({ length: 5 }, (_, index) => currentYear + 1 - index),
+    ...allSections.map(({ section }) => section.academicYear),
+    ...courses.flatMap((course) => (course.plannedTerms || []).map((term) => term.academicYear)),
+  ])].sort((a, b) => b - a);
 
   const courseRows = useMemo(() => courses.filter((course) => {
     const term = search.trim().toLowerCase();
@@ -95,23 +104,28 @@ export const CoursesAndSectionsPage: React.FC = () => {
       (!statusFilter || (section.status || 'active') === statusFilter) && (!semesterFilter || String(section.semester) === semesterFilter) &&
       (!yearFilter || section.academicYear === Number(yearFilter)) && (!facultyFilter || course.facultyId === facultyFilter) &&
       (!departmentFilter || course.departmentId === departmentFilter) && (!courseFilter || course.id === courseFilter) &&
-      (!teacherFilter || teacherIds.includes(teacherFilter));
+      (!teacherFilter || teacherIds.includes(teacherFilter)) &&
+      (!cohortFilter || section.cohorts?.some((cohort) => cohort.majorId === cohortFilter));
   }).sort((left, right) => {
     const value = ({ course, section }: typeof left) => sort.key === 'section' ? Number(section.sectionNumber || section.sectionNo)
       : sort.key === 'year' ? section.academicYear : course.courseCode;
     const result = String(value(left)).localeCompare(String(value(right)), 'th', { numeric: true, sensitivity: 'base' });
     return sort.asc ? result : -result;
-  }), [allSections, search, statusFilter, semesterFilter, yearFilter, facultyFilter, departmentFilter, courseFilter, teacherFilter, sort]);
+  }), [allSections, search, statusFilter, semesterFilter, yearFilter, facultyFilter, departmentFilter, courseFilter, teacherFilter, cohortFilter, sort]);
   const rows = tab === 'courses' ? courseRows : sectionRows;
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const visible = rows.slice((page - 1) * pageSize, page * pageSize);
-  useEffect(() => setPage(1), [tab, search, statusFilter, semesterFilter, yearFilter, facultyFilter, departmentFilter, courseFilter, teacherFilter, sort]);
+  useEffect(() => setPage(1), [tab, search, statusFilter, semesterFilter, yearFilter, facultyFilter, departmentFilter, courseFilter, teacherFilter, cohortFilter, sort]);
   useEffect(() => setPage((current) => Math.min(current, pages)), [pages]);
 
   const toggleSort = (key: string) => setSort((current) => ({ key, asc: current.key === key ? !current.asc : true }));
   const selectTab = (nextTab: Tab) => {
-    setTab(nextTab); setSearch(''); setStatusFilter(''); setSemesterFilter(''); setYearFilter('');
-    setFacultyFilter(''); setDepartmentFilter(''); setCourseFilter(''); setTeacherFilter('');
+    setTab(nextTab); setSearch(''); setStatusFilter('');
+    if (nextTab === 'offerings') {
+      setSemesterFilter(String(selectedTerm.semester));
+      setYearFilter(String(selectedTerm.academicYear));
+    }
+    setFacultyFilter(''); setDepartmentFilter(''); setCourseFilter(''); setTeacherFilter(''); setCohortFilter('');
     setSort({ key: 'code', asc: true }); setPage(1);
   };
   const SortHeader: React.FC<{ value: string; label: string }> = ({ value, label }) => <button type="button" onClick={() => toggleSort(value)} className="inline-flex items-center gap-1 text-left">{label}<ArrowUpDown className="h-3 w-3" /></button>;
@@ -125,12 +139,12 @@ export const CoursesAndSectionsPage: React.FC = () => {
   const openSection = (located?: { course: Course; section?: Section }, preferredCourseId?: string) => {
     const course = located?.course || courses.find((item) => item.id === preferredCourseId) || courses.find((item) => item.status === 'active');
     const section = located?.section;
-    const nextSectionNumber = course ? Math.max(0, ...course.sections.map((item) => Number(item.sectionNumber || item.sectionNo))) + 1 : 1;
+    const nextSectionNumber = course ? Math.max(0, ...course.sections.filter((item) => isInCourseTerm(item, selectedTerm)).map((item) => Number(item.sectionNumber || item.sectionNo))) + 1 : 1;
     setSectionForm(section && course ? {
       courseId: course.id, sectionNumber: Number(section.sectionNumber || section.sectionNo), semester: section.semester as CourseSemester,
       academicYear: section.academicYear, primaryTeacherId: section.primaryTeacherId || section.teacherId,
       coTeacherIds: section.coTeacherIds || [], cohorts: section.cohorts || [], status: section.status || 'active',
-    } : { ...emptySectionForm(course?.id || ''), sectionNumber: nextSectionNumber });
+    } : { ...emptySectionForm(course?.id || ''), ...selectedTerm, academicYear: Math.min(selectedTerm.academicYear, currentYear), sectionNumber: nextSectionNumber });
     setSectionFacultyId(course?.facultyId || academicState.faculties.find((item) => item.status === 'active')?.id || '');
     setSectionDepartmentId(course?.departmentId || '');
     setSectionEditor(section && course ? { course, section } : 'new'); setError('');
@@ -156,18 +170,43 @@ export const CoursesAndSectionsPage: React.FC = () => {
   return <div className="min-w-0 space-y-5 text-left">
     <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
       <div><div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm"><BookOpen className="h-4 w-4" /></span><h1 className="text-xl font-bold text-slate-950">จัดการรายวิชาและตอนเรียน</h1></div><p className="mt-1 text-xs text-slate-500">เพิ่มและจัดการข้อมูลรายวิชา ตอนเรียน ภาคการศึกษา ปีการศึกษา สาขาวิชา รหัส และอาจารย์ผู้สอน</p></div>
-      <div className="flex flex-wrap gap-2"><button onClick={() => openCourse()} className={`${buttonClass} border border-blue-200 bg-white text-blue-700`}><Plus className="h-4 w-4" />เพิ่มรายวิชา</button><button onClick={() => openSection()} disabled={!courses.some((course) => course.status === 'active')} className={`${buttonClass} bg-blue-600 text-white`}><BookPlus className="h-4 w-4" />เปิดตอนเรียนใหม่</button></div>
+      <div className="flex flex-wrap gap-2"><button onClick={() => openCourse()} className={`${buttonClass} border border-blue-200 bg-white text-blue-700`}><Plus className="h-4 w-4" />เพิ่มรายวิชา</button><button onClick={() => openSection(undefined, courseFilter)} disabled={!courses.some((course) => course.status === 'active')} className={`${buttonClass} bg-blue-600 text-white`}><BookPlus className="h-4 w-4" />เปิดตอนเรียนใหม่</button></div>
     </header>
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">{metrics.map(({ label, value, unit, icon: Icon, color, iconBg, warning }) => <article key={label} className={`rounded-2xl border p-4 shadow-sm ${warning && value > 0 ? 'border-red-200 bg-red-50/60' : 'border-slate-200 bg-white'}`}><div className="flex items-center justify-between gap-2 text-[11px] text-slate-500"><span className={warning && value > 0 ? 'font-semibold text-red-700' : ''}>{label}</span><span className={`flex h-8 w-8 items-center justify-center rounded-lg ${iconBg} ${color}`}><Icon className="h-4 w-4" /></span></div><div className="mt-2 flex items-baseline gap-1.5"><strong className={`text-2xl ${warning && value === 0 ? 'text-slate-900' : color}`}>{value}</strong><span className="text-[10px] text-slate-400">{unit}</span></div></article>)}</div>
-    <div role="tablist" className="flex border-b border-slate-200"><button role="tab" aria-selected={tab === 'courses'} onClick={() => selectTab('courses')} className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-semibold ${tab === 'courses' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}><BookOpen className="h-4 w-4" />รายวิชา (Courses)<span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px]">{courses.length}</span></button><button role="tab" aria-selected={tab === 'sections'} onClick={() => selectTab('sections')} className={`flex items-center gap-2 border-b-2 px-4 py-3 text-xs font-semibold ${tab === 'sections' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}><CalendarDays className="h-4 w-4" />ตอนเรียน (Sections)<span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px]">{allSections.length}</span></button></div>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{metrics.map(({ label, value, icon: Icon, color }) => <article key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{label}</span><Icon className={`h-4 w-4 ${color}`} /></div><div className="mt-2 flex flex-wrap items-baseline gap-2"><strong className={`text-2xl ${color}`}>{value}</strong>{label !== 'รายวิชาทั้งหมด' && <span className="text-[10px] text-slate-500">{termLabel}</span>}</div></article>)}</div>
+    <div role="tablist" aria-label="การจัดการรายวิชา" className="flex flex-wrap border-b border-slate-200">
+      {([{ id: 'courses', label: 'รายวิชาทั้งหมด' }, { id: 'offerings', label: 'รายวิชาที่เปิดสอน' }, { id: 'sections', label: 'ตอนเรียน' }] as const).map(({ id, label }) =>
+        <button key={id} role="tab" aria-selected={tab === id} onClick={() => selectTab(id)} className={`border-b-2 px-4 py-3 text-xs font-semibold ${tab === id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{label}</button>)}
+    </div>
+    {tab === 'offerings' ? <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="space-y-1 text-xs font-semibold">ปีการศึกษา<select aria-label="ปีการศึกษา" value={selectedTerm.academicYear} onChange={(event) => setYearFilter(event.target.value)} className={inputClass}>{sectionYears.map((year) => <option key={year}>{year}</option>)}</select></label>
+        <label className="space-y-1 text-xs font-semibold">ภาคการศึกษา<select aria-label="ภาคการศึกษา" value={selectedTerm.semester} onChange={(event) => setSemesterFilter(event.target.value)} className={inputClass}><option value="1">ภาคที่ 1</option><option value="2">ภาคที่ 2</option><option value="summer">ภาคฤดูร้อน</option></select></label>
+        <button type="button" onClick={() => { setPlanCourseId(''); setError(''); }} className={`${buttonClass} bg-blue-600 text-white`}><Plus className="h-4 w-4" />เพิ่มแผนเปิดสอน</button>
+      </div>
+      <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[650px] text-left text-xs">
+        <thead className="bg-slate-50"><tr>{['รหัสวิชา / ชื่อวิชา', 'สถานะการเปิดสอน', 'ตอนเรียนที่เปิดใช้งาน', 'อาจารย์ผู้สอน', 'การจัดการ'].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100">{offerings.map(({ course, sections, activeSections, teacherIds, planned }) => <tr key={course.id}>
+          <td className="p-3"><strong className="text-blue-700">{course.courseCode}</strong><div>{course.courseName}</div></td>
+          <td className="p-3">{!sections.length ? 'วางแผนเปิดสอน' : activeSections.length ? 'มีตอนเรียนเปิดใช้งาน' : 'ปิดใช้งานทุกตอนเรียน'}</td>
+          <td className="p-3">{activeSections.length} / {sections.length}</td>
+          <td className="p-3">{teacherIds.length} ท่าน<span className="block max-w-60 text-slate-500">{teacherIds.map((id) => teachers.find((teacher) => teacher.id === id)?.fullName).filter(Boolean).join(', ')}</span></td>
+          <td className="p-3"><div className="flex flex-wrap gap-1">
+            <button type="button" onClick={() => { selectTab('sections'); setCourseFilter(course.id); }} className={`${buttonClass} border border-slate-200`}>ดูตอนเรียน</button>
+            <button type="button" onClick={() => openSection({ course })} disabled={course.status !== 'active' || selectedTerm.academicYear > currentYear} className={`${buttonClass} text-blue-700`}>เพิ่มตอนเรียน</button>
+            {planned && !sections.length && <button type="button" onClick={() => { setCancelPlanId(course.id); setError(''); }} className={`${buttonClass} text-red-700`}>ลบแผน</button>}
+          </div></td>
+        </tr>)}{!offerings.length && <tr><td colSpan={5} className="p-8 text-center text-slate-500">ยังไม่มีรายวิชาที่เปิดสอนในภาคนี้</td></tr>}</tbody>
+      </table></div>
+    </section> : <>
     <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><label className="relative min-w-56 flex-1"><span className="sr-only">ค้นหา</span><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} className={`${inputClass} pl-9`} placeholder="ค้นหาด้วยรหัสวิชา หรือชื่อวิชา..." /></label><button type="button" onClick={() => tab === 'courses' ? openCourse() : openSection()} className={`${buttonClass} shrink-0 bg-blue-600 text-white`}><Plus className="h-4 w-4" />{tab === 'courses' ? 'เพิ่มรายวิชา' : 'เปิดตอนเรียนใหม่'}</button></div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><label className="relative min-w-56 flex-1"><span className="sr-only">ค้นหา</span><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} className={`${inputClass} pl-9`} placeholder="ค้นหาด้วยรหัสวิชา หรือชื่อวิชา..." /></label><button type="button" onClick={() => tab === 'courses' ? openCourse() : openSection(undefined, courseFilter)} className={`${buttonClass} shrink-0 bg-blue-600 text-white`}><Plus className="h-4 w-4" />{tab === 'courses' ? 'เพิ่มรายวิชา' : 'เปิดตอนเรียนใหม่'}</button></div>
       <div className="flex flex-wrap items-center gap-2.5"><span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400"><Filter className="h-4 w-4" />กรองข้อมูล:</span>
         {tab === 'sections' && <><select aria-label="ภาคการศึกษา" value={semesterFilter} onChange={(event) => setSemesterFilter(event.target.value)} className={`${inputClass} sm:w-auto sm:min-w-36`}><option value="">ทุกภาคการศึกษา</option><option value="1">ภาคที่ 1</option><option value="2">ภาคที่ 2</option><option value="summer">ภาคฤดูร้อน</option></select><select aria-label="ปีการศึกษา" value={yearFilter} onChange={(event) => setYearFilter(event.target.value)} className={`${inputClass} sm:w-auto sm:min-w-32`}><option value="">ทุกปีการศึกษา</option>{sectionYears.map((year) => <option key={year}>{year}</option>)}</select></>}
         <select aria-label="คณะ" value={facultyFilter} onChange={(event) => { setFacultyFilter(event.target.value); setDepartmentFilter(''); setCourseFilter(''); }} className={`${inputClass} sm:w-auto sm:min-w-56`}><option value="">คณะทั้งหมด</option>{academicState.faculties.map((faculty) => <option key={faculty.id} value={faculty.id}>{faculty.name}</option>)}</select>
         <select aria-label="ภาควิชา" disabled={!facultyFilter} value={departmentFilter} onChange={(event) => { setDepartmentFilter(event.target.value); setCourseFilter(''); }} className={`${inputClass} sm:w-auto sm:min-w-44`}><option value="">ภาควิชาทั้งหมด</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>
         {tab === 'sections' && <><select aria-label="รายวิชา" value={courseFilter} onChange={(event) => setCourseFilter(event.target.value)} className={`${inputClass} sm:w-auto sm:min-w-44`}><option value="">ทุกรายวิชา</option>{courses.filter((course) => (!facultyFilter || course.facultyId === facultyFilter) && (!departmentFilter || course.departmentId === departmentFilter)).map((course) => <option key={course.id} value={course.id}>{course.courseCode} — {course.courseName}</option>)}</select><select aria-label="อาจารย์ผู้สอน" value={teacherFilter} onChange={(event) => setTeacherFilter(event.target.value)} className={`${inputClass} sm:w-auto sm:min-w-40`}><option value="">อาจารย์ทุกคน</option>{teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName}</option>)}</select></>}
         <select aria-label="สถานะ" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={`${inputClass} sm:w-auto sm:min-w-32`}><option value="">สถานะทั้งหมด</option><option value="active">เปิดใช้งาน</option><option value="inactive">ปิดใช้งาน</option></select>
+        {tab === 'sections' && <select aria-label="สาขาวิชาของผู้เรียน" value={cohortFilter} onChange={(event) => setCohortFilter(event.target.value)} className={`${inputClass} sm:w-auto`}><option value="">ทุกสาขาวิชาของผู้เรียน</option>{academicState.majors.map((major) => <option key={major.id} value={major.id}>{formatMajorLabel(major)}</option>)}</select>}
         <span className="ml-auto text-xs text-slate-400">พบ {rows.length} {tab === 'courses' ? 'รายวิชา' : 'ตอนเรียน'}</span>
       </div>
     </section>
@@ -185,6 +224,39 @@ export const CoursesAndSectionsPage: React.FC = () => {
       <footer className="flex items-center justify-between border-t bg-slate-50 px-4 py-3 text-xs text-slate-500"><span>แสดง {rows.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, rows.length)} จาก {rows.length} รายการ</span><div className="flex items-center gap-2"><button aria-label="หน้าก่อนหน้า" disabled={page === 1} onClick={() => setPage(page - 1)} className={buttonClass}><ChevronLeft className="h-4 w-4" /></button><span>{page} / {pages}</span><button aria-label="หน้าถัดไป" disabled={page === pages} onClick={() => setPage(page + 1)} className={buttonClass}><ChevronRight className="h-4 w-4" /></button></div></footer>
     </section>
 
+    </>}
+    <Modal isOpen={planCourseId !== null} onClose={() => setPlanCourseId(null)} title="เพิ่มแผนเปิดสอน">
+      <form className="space-y-4" onSubmit={(event) => {
+        event.preventDefault();
+        if (!planCourseId) return;
+        const result = saveCoursePlan(planCourseId, selectedTerm, 'add');
+        if (result.success) setPlanCourseId(null);
+        else setError(result.error || 'บันทึกแผนไม่สำเร็จ');
+      }}>
+        <p className="text-sm text-slate-600">ปีการศึกษาและภาคที่เลือก · {termLabel}</p>
+        <label className="block text-xs font-semibold">รายวิชา<select aria-label="รายวิชา" value={planCourseId || ''} onChange={(event) => setPlanCourseId(event.target.value)} className={`${inputClass} mt-1`}>
+          <option value="">เลือกรายวิชา</option>
+          {courses.filter((course) => course.status === 'active' && !offerings.some((row) => row.course.id === course.id)).map((course) =>
+            <option key={course.id} value={course.id}>{course.courseCode} · {course.courseName}</option>)}
+        </select></label>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <div className="flex justify-end"><button disabled={!planCourseId} className={`${buttonClass} bg-blue-600 text-white`}>บันทึกแผนเปิดสอน</button></div>
+      </form>
+    </Modal>
+    <Modal isOpen={Boolean(cancelPlanId)} onClose={() => setCancelPlanId(null)} title="ยืนยันลบแผนเปิดสอน">
+      <div className="space-y-3 text-sm">
+        <p>ลบแผนเปิดสอน {courses.find((course) => course.id === cancelPlanId)?.courseCode} ในภาค {termLabel} หรือไม่?</p>
+        {error && <p role="alert" className="text-red-700">{error}</p>}
+        <div className="flex justify-end gap-2"><button type="button" onClick={() => setCancelPlanId(null)} className={buttonClass}>ยกเลิก</button>
+          <button type="button" onClick={() => {
+            if (!cancelPlanId) return;
+            const result = saveCoursePlan(cancelPlanId, selectedTerm, 'remove');
+            if (result.success) setCancelPlanId(null);
+            else setError(result.error || 'ลบแผนไม่สำเร็จ');
+          }} className={`${buttonClass} bg-red-600 text-white`}>ยืนยันลบแผน</button>
+        </div>
+      </div>
+    </Modal>
     <Modal isOpen={Boolean(courseEditor)} onClose={() => setCourseEditor(null)} title={courseEditor === 'new' ? 'เพิ่มรายวิชาใหม่' : 'แก้ไขรายวิชา'} maxWidth="wide"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); const result = saveCourseRecord(courseForm, courseEditor === 'new' ? undefined : courseEditor?.id); if (result.success) setCourseEditor(null); else setError(result.error || ''); }}>
       <label className="block text-xs font-semibold text-slate-700">รหัสวิชา (Course Code) <span className="text-red-500">*</span><input data-initial-focus value={courseForm.code} maxLength={20} placeholder="เช่น CS301, CPE101, INET321" onChange={(event) => setCourseForm({ ...courseForm, code: event.target.value.toUpperCase() })} className={`${inputClass} mt-1`} /><span className="mt-1 block text-[10px] font-normal text-slate-400">ตัวอักษรภาษาอังกฤษพิมพ์ใหญ่ ตัวเลข หรือเครื่องหมายขีด (สูงสุด 20 ตัวอักษร)</span></label>
       <label className="block text-xs font-semibold text-slate-700">ชื่อวิชา (Course Title) <span className="text-red-500">*</span><input value={courseForm.name} maxLength={200} placeholder="เช่น โครงสร้างข้อมูลและขั้นตอนวิธี" onChange={(event) => setCourseForm({ ...courseForm, name: event.target.value })} className={`${inputClass} mt-1`} /></label>
@@ -197,7 +269,7 @@ export const CoursesAndSectionsPage: React.FC = () => {
 
     <Modal isOpen={Boolean(sectionEditor)} onClose={() => setSectionEditor(null)} title={sectionEditor === 'new' ? 'เปิดตอนเรียนใหม่ (New Section)' : 'แก้ไขตอนเรียน'} maxWidth="wide"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); const result = saveSectionRecord(sectionForm, editorSectionId); if (result.success) setSectionEditor(null); else setError(result.error || ''); }}>
       <label className="block text-xs font-semibold text-slate-700">รายวิชา (Course) <span className="text-red-500">*</span><select value={sectionForm.courseId} onChange={(event) => { const course = courses.find((item) => item.id === event.target.value); setSectionFacultyId(course?.facultyId || ''); setSectionDepartmentId(course?.departmentId || ''); setSectionForm({ ...sectionForm, courseId: event.target.value, cohorts: [] }); }} className={`${inputClass} mt-1`}><option value="">เลือกรายวิชา</option>{courses.filter((course) => course.status === 'active' || course.id === editorCourseId).map((course) => <option key={course.id} value={course.id}>{course.courseCode} - {course.courseName}</option>)}</select></label>
-      <div className="grid gap-3 md:grid-cols-3"><label className="text-xs font-semibold text-slate-700">ปีการศึกษา <span className="text-red-500">*</span><select value={sectionForm.academicYear} onChange={(event) => setSectionForm({ ...sectionForm, academicYear: Number(event.target.value) })} className={`${inputClass} mt-1`}>{Array.from({ length: 4 }, (_, index) => academicSettings.currentAcademicYear - index).map((year) => <option key={year}>{year}</option>)}</select></label><label className="text-xs font-semibold text-slate-700">ภาคการศึกษา <span className="text-red-500">*</span><select value={sectionForm.semester} onChange={(event) => setSectionForm({ ...sectionForm, semester: (event.target.value === 'summer' ? 'summer' : Number(event.target.value)) as CourseSemester })} className={`${inputClass} mt-1`}><option value="1">ภาคการศึกษาที่ 1</option><option value="2">ภาคการศึกษาที่ 2</option><option value="summer">ภาคฤดูร้อน</option></select></label><label className="text-xs font-semibold text-slate-700">หมายเลขตอนเรียน <span className="text-red-500">*</span><input type="number" min="1" step="1" value={sectionForm.sectionNumber} onChange={(event) => setSectionForm({ ...sectionForm, sectionNumber: Number(event.target.value) })} className={`${inputClass} mt-1`} /></label></div>
+      <div className="grid gap-3 md:grid-cols-3"><label className="text-xs font-semibold text-slate-700">ปีการศึกษา <span className="text-red-500">*</span><select value={sectionForm.academicYear} onChange={(event) => setSectionForm({ ...sectionForm, academicYear: Number(event.target.value) })} className={`${inputClass} mt-1`}>{sectionYears.filter((year) => year <= currentYear || year === sectionForm.academicYear).map((year) => <option key={year}>{year}</option>)}</select></label><label className="text-xs font-semibold text-slate-700">ภาคการศึกษา <span className="text-red-500">*</span><select value={sectionForm.semester} onChange={(event) => setSectionForm({ ...sectionForm, semester: (event.target.value === 'summer' ? 'summer' : Number(event.target.value)) as CourseSemester })} className={`${inputClass} mt-1`}><option value="1">ภาคการศึกษาที่ 1</option><option value="2">ภาคการศึกษาที่ 2</option><option value="summer">ภาคฤดูร้อน</option></select></label><label className="text-xs font-semibold text-slate-700">หมายเลขตอนเรียน <span className="text-red-500">*</span><input type="number" min="1" step="1" value={sectionForm.sectionNumber} onChange={(event) => setSectionForm({ ...sectionForm, sectionNumber: Number(event.target.value) })} className={`${inputClass} mt-1`} /></label></div>
       <label className="block text-xs font-semibold text-slate-700">อาจารย์ผู้สอนหลัก (Primary Instructor) <span className="text-red-500">*</span><select value={sectionForm.primaryTeacherId} onChange={(event) => setSectionForm({ ...sectionForm, primaryTeacherId: event.target.value, coTeacherIds: sectionForm.coTeacherIds.filter((id) => id !== event.target.value) })} className={`${inputClass} mt-1`}><option value="">เลือกอาจารย์ผู้สอนหลัก</option>{activeTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.fullName} — {teacher.email} — {teacher.department}</option>)}</select></label>
       <fieldset><legend className="mb-1 text-xs font-semibold text-slate-700">อาจารย์ผู้สอนร่วม (Co-Instructors)</legend><div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3">{activeTeachers.filter((teacher) => teacher.id !== sectionForm.primaryTeacherId).map((teacher) => <label key={teacher.id} className={`flex cursor-pointer items-center justify-between rounded-lg border p-2 text-xs ${sectionForm.coTeacherIds.includes(teacher.id) ? 'border-blue-200 bg-blue-50 text-blue-900' : 'border-transparent text-slate-700 hover:bg-white'}`}><span className="flex items-center gap-2"><input type="checkbox" checked={sectionForm.coTeacherIds.includes(teacher.id)} onChange={(event) => setSectionForm({ ...sectionForm, coTeacherIds: event.target.checked ? [...sectionForm.coTeacherIds, teacher.id] : sectionForm.coTeacherIds.filter((id) => id !== teacher.id) })} />{teacher.fullName}</span><span className="text-[10px] text-slate-400">{teacher.department}</span></label>)}</div><p className="mt-1 text-[10px] text-slate-400">สามารถเลือกอาจารย์เพิ่มเติมเพื่อร่วมตรวจข้อสอบและดูแลตอนเรียน</p></fieldset>
       <fieldset>
@@ -213,7 +285,7 @@ export const CoursesAndSectionsPage: React.FC = () => {
             const groups = academicState.classGroups.filter((group) => group.majorId === major.id && group.admissionYear === admissionYear && (group.status === 'active' || selected?.classGroupIds?.includes(group.id)));
             const count = students.filter((student) => student.accountStatus === 'active' && student.majorId === major.id && student.admissionYear === admissionYear).length;
             return <div key={key} className="space-y-2 border-b border-slate-100 px-5 py-3 last:border-b-0">
-              <div className="flex flex-wrap items-center gap-3 text-xs"><strong>{major.code}</strong><span className="text-slate-500">ปีที่เข้าศึกษา {getAdmissionCode(admissionYear)} · ปีการศึกษา {admissionYear}</span><span className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-500">{count} คน</span></div>
+              <div className="flex flex-wrap items-center gap-3 text-xs"><strong>{formatMajorLabel(major)}</strong><span className="text-slate-500">ปีที่เข้าศึกษา {getAdmissionCode(admissionYear)} · ปีการศึกษา {admissionYear}</span><span className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] text-slate-500">{count} คน</span></div>
               <div className="flex flex-wrap gap-2">
                 <label className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs ${wholeSelected ? 'border-blue-300 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-600'}`}><input type="checkbox" checked={wholeSelected} onChange={(event) => setWholeCohort(major.id, admissionYear, event.target.checked)} />ทั้งหมดในปีที่เข้าศึกษา</label>
                 {groups.map((group) => {

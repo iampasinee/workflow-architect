@@ -12,7 +12,7 @@ test('Admin renders existing Students and guards referenced Course and Section d
   const nav = page.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' });
   await nav.getByRole('button', { name: 'จัดการผู้ใช้งาน', exact: true }).click();
   await nav.getByRole('button', { name: 'นักศึกษา', exact: true }).click();
-  await expect(page.getByRole('row').filter({ hasText: '6410123456' })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: '6701011500167' })).toBeVisible();
   await nav.getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
   await page.getByPlaceholder('ค้นหาด้วยรหัสวิชา หรือชื่อวิชา...').fill('CS301');
   const before = await readStored<Course[]>(page, 'securelab_courses');

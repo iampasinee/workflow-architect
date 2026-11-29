@@ -19,7 +19,12 @@ export const MockGoogleAccountSelector: React.FC<MockGoogleAccountSelectorProps>
   hideContinue = false,
 }) => {
   const { mockAuthUsers } = useApp();
-  const options = [...mockGoogleAccountOptions, ...mockAuthUsers.filter((user) => !mockGoogleAccountOptions.some((option) => option.email === user.email)).map((user) => ({ email: user.email, label: 'นักศึกษา' }))];
+  const options = [...mockGoogleAccountOptions.filter((option) => !mockAuthUsers.some((user) => user.email === option.email)),
+    ...mockAuthUsers.map((user) => ({
+      email: user.email,
+      label: user.role === 'admin' ? 'ผู้ดูแลระบบ — บัญชีที่ระบบกำหนดไว้'
+        : `${user.role === 'teacher' ? 'อาจารย์' : 'นักศึกษา'} — ${user.registered ? 'ลงทะเบียนแล้ว' : 'ยังไม่ลงทะเบียน'}`,
+    }))];
   return (
   <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
     <div className="flex items-start gap-3">

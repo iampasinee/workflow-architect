@@ -96,6 +96,7 @@ export const withCalculatedStudentYear = <T extends { studentCode: string; admis
 
 /** Canonical persistence keeps majorId + admissionYear and drops derived/legacy academic fields. */
 export const withoutStudentYear = <T extends {
+  majorId?: string;
   year?: number;
   yearLevel?: number;
   yearLevelId?: string;
@@ -122,5 +123,11 @@ export const withoutStudentYear = <T extends {
     classGroup: _classGroup,
     ...stored
   } = student;
-  return stored;
+  // Keep unresolved legacy labels available for review on the next load.
+  return stored.majorId ? stored : {
+    ...stored,
+    ...(_programId && { programId: _programId }),
+    ...(_programCode && { programCode: _programCode }),
+    ...(_program && { program: _program }),
+  };
 };

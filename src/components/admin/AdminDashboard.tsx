@@ -17,6 +17,7 @@ import {
 import { Badge } from '../common/Badge';
 import { countEffectiveExamStatuses } from '../../services/examStatus';
 import { useExamClock } from '../../utils/useExamClock';
+import { studentAccountStatus } from '../../services/studentMaster';
 
 export const AdminDashboard: React.FC = () => {
   const now = useExamClock();
@@ -24,6 +25,7 @@ export const AdminDashboard: React.FC = () => {
     examSessions,
     rooms,
     students,
+    mockAuthUsers,
     teachers,
     violations,
     auditLogs,
@@ -32,6 +34,7 @@ export const AdminDashboard: React.FC = () => {
     language,
   } = useApp();
   const isThai = language === 'th';
+  const registeredStudents = students.filter((student) => studentAccountStatus(student, mockAuthUsers).registered).length;
 
   const activeExamCount = countEffectiveExamStatuses(examSessions, now).in_progress;
   const totalStations = rooms.reduce((acc, r) => acc + r.seats.length, 0);
@@ -94,9 +97,9 @@ export const AdminDashboard: React.FC = () => {
             </span>
             <Users className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-3xl font-bold text-gray-900 font-mono">{students.length}</div>
+          <div className="text-3xl font-bold text-gray-900 font-mono">{registeredStudents}</div>
           <div className="text-xs text-emerald-600 mt-1 font-medium">
-            {isThai ? 'เชื่อมโยง ICIT ครบ 100%' : '100% ICIT Bound'}
+            {isThai ? `จากรายชื่อนักศึกษา ${students.length} คน` : `Of ${students.length} student records`}
           </div>
         </div>
 
@@ -112,7 +115,7 @@ export const AdminDashboard: React.FC = () => {
           </div>
           <div className="text-3xl font-bold text-gray-900 font-mono">{totalStations}</div>
           <div className="text-xs text-purple-600 mt-1 font-medium">
-            {isThai ? '2 ห้องปฏิบัติการคอมพิวเตอร์' : '2 Computer Labs'}
+            {isThai ? `${rooms.length} ห้องปฏิบัติการคอมพิวเตอร์` : `${rooms.length} Computer Labs`}
           </div>
         </div>
 

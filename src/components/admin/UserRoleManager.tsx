@@ -312,7 +312,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
     event.preventDefault();
     if (!statusUser || isCurrentAdmin(statusUser)) return;
     if (statusUser.role === 'student') {
-      updateAccountStatus(statusUser.id, statusTarget, statusReason.trim() || undefined);
+      if (!updateAccountStatus(statusUser.id, statusTarget, statusReason.trim() || undefined)) return;
     } else if (statusUser.role === 'teacher') {
       updateTeacher(statusUser.id, { accountStatus: statusTarget });
     } else {

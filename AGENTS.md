@@ -470,7 +470,7 @@ Admin must be able to correct the admission year if the student ID format does n
 
 Do not derive critical domain behavior permanently from student ID substring logic.
 
-The frontend-only Student Registration mock is a scoped exception for initial account enrollment. A valid university email such as `s6701011500167@email.kmutnb.ac.th` is parsed once to initialize and save `studentCode = 6701011500167` and `admissionYear = 2567`. Those values are read-only during Registration. After registration, normal domain behavior must read the separately persisted `admissionYear`; it must not repeatedly derive academic state from the email or Student ID.
+Student Registration parses the university email to match the normalized Student Code and email of an existing active Student Master. Display the persisted admission year and academic affiliation as read-only. Registration writes Mock Account state using the existing Student ID. It never writes Student Master fields.
 
 ---
 
@@ -543,7 +543,7 @@ instead of implementing separate behavior in each page.
 
 ## Student Management UI
 
-Admin can create students in bulk through StudentImportDialog. Reuse readRosterFile and reviewNewStudents for UTF-8 CSV, first-sheet XLSX and text-table PDF (10 MB limit). Offer the downloadable CSV template, select one active Major and admission year per batch, preview row errors, and save all rows together only after validation, including duplicate IDs and account emails. Teacher roster import instead matches existing active Section members and stores importedStudentIds on the exam.
+Admin can create Student Masters in bulk through StudentImportDialog. Reuse readRosterFile and reviewNewStudents for UTF-8 CSV, first-sheet XLSX and text-table PDF (10 MB limit). Offer the CSV template and select active Major, admission year and optional scoped Class Group per batch. Preview and skip matching Master rows and identical repeats. Block the entire new-record batch on identity, year or validation conflicts. Recheck all identities at confirmation and report success after journal commit. Teacher roster import matches existing active Section members and stores importedStudentIds on the exam.
 
 Admin Student Management should clearly display academic information.
 
@@ -710,6 +710,8 @@ Search for legacy usages such as `groupId`, `groupIds`, legacy group codes, and 
 ---
 
 ## Course and Section Domain
+
+Keep Course Catalog available without a teaching assignment. Explicit plans are optional `Course.plannedTerms` records keyed by the Course and academic year + semester. Existing Sections contribute terms through the same offering selector. Teachers and cohorts are assigned to Sections. Keep the current academic year independent from Admin browsing filters and block moves across Courses or terms when an Exam references the Section.
 
 Course and section rules live primarily in:
 
@@ -1007,7 +1009,7 @@ s6701011500167@email.kmutnb.ac.th
 → admissionYear: 2567
 ```
 
-Student ID and admission year are read-only in the Student Registration UI. Year level remains read-only derived data from `academicSettings.currentAcademicYear` and is never persisted as a manual field. Major remains a stable `majorId` selection. Optional Class Group options must be active and match the selected `majorId + admissionYear`; changing Major clears an incompatible group.
+Student Registration requires an existing active Master with the exact normalized university identity and valid academic path and group. Student Code, name, admission year, Major and Class Group are read-only. Year level remains derived from `academicSettings.currentAcademicYear` and is never persisted as a manual field. Admin status displays derive Registration and Face Enrollment from Mock Account state, independently of operational status.
 
 The staff domain alone must never grant Admin access. Resolve Teacher/Admin from the predefined mock account record, and require `adminProvisioned` for Admin. Do not provide public Admin self-registration.
 
@@ -1407,6 +1409,8 @@ Back navigation must not trigger validation. Do not label a one-step back action
 
 ## Academic Structure UI
 
+Major codes must be unique within their Department. Different Majors may share a display name. Use `formatMajorLabel` in Major selectors and retain stable IDs as option values. When migrating legacy Student references, prefer verified ID or Code and retain unresolved name-only evidence for review.
+
 The page:
 
 `จัดการคณะและกลุ่มเรียน`
@@ -1589,7 +1593,7 @@ When relevant, manually verify:
 * Student search
 * valid and invalid university-email formats
 * Student Registration read-only Student ID, admission year, and derived year level
-* Student Registration Major/Class Group filtering and incompatible-group reset
+* Student Registration Master Record gate and read-only academic fields
 * required mock face enrollment and registration review
 * Teacher/Admin mock-account role resolution
 * cascading selectors

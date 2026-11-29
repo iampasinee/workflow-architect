@@ -1,0 +1,141 @@
+{
+  "faculties": [
+    {
+      "id": "faculty-001",
+      "code": "FAC01",
+      "name": "คณะเทคโนโลยีและการจัดการอุตสาหกรรม",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    }
+  ],
+  "departments": [
+    {
+      "id": "department_it",
+      "facultyId": "faculty-001",
+      "code": "IT",
+      "name": "ภาควิชาเทคโนโลยีสารสนเทศ",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    }
+  ],
+  "majors": [
+    {
+      "id": "program_inet",
+      "departmentId": "department_it",
+      "code": "INET",
+      "name": "สาขาวิชาวิศวกรรมสารสนเทศและเครือข่าย (เทียบโอน)",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "program_ine",
+      "departmentId": "department_it",
+      "code": "INE",
+      "name": "สาขาวิชาวิศวกรรมสารสนเทศและเครือข่าย",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "prog_002",
+      "departmentId": "department_it",
+      "code": "IT",
+      "name": "สาขาวิชาเทคโนโลยีสารสนเทศ",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "program_iti",
+      "departmentId": "department_it",
+      "code": "ITI",
+      "name": "สาขาวิชาเทคโนโลยีสารสนเทศ (ต่อเนื่อง)",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "program_itt",
+      "departmentId": "department_it",
+      "code": "ITT",
+      "name": "สาขาวิชาเทคโนโลยีสารสนเทศ (เทียบโอน)",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    }
+  ],
+  "classGroups": [
+    {
+      "id": "group_inet_de_ra",
+      "majorId": "program_inet",
+      "admissionYear": 2567,
+      "sequence": 1,
+      "code": "INET-DE-RA",
+      "name": "กลุ่ม RA",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "group_inet_de_rb",
+      "majorId": "program_inet",
+      "admissionYear": 2567,
+      "sequence": 2,
+      "code": "INET-DE-RB",
+      "name": "กลุ่ม RB",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "group_ine_de_ra",
+      "majorId": "program_ine",
+      "admissionYear": 2567,
+      "sequence": 1,
+      "code": "INE-DE-RA",
+      "name": "กลุ่ม RA",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "group_ine_de_rb",
+      "majorId": "program_ine",
+      "admissionYear": 2567,
+      "sequence": 2,
+      "code": "INE-DE-RB",
+      "name": "กลุ่ม RB",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "group_ine_de_rc",
+      "majorId": "program_ine",
+      "admissionYear": 2567,
+      "sequence": 3,
+      "code": "INE-DE-RC",
+      "name": "กลุ่ม RC",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "group_005",
+      "majorId": "prog_002",
+      "admissionYear": 2568,
+      "sequence": 1,
+      "code": "IT-DE-RA",
+      "name": "กลุ่ม RA",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "group_006",
+      "majorId": "prog_002",
+      "admissionYear": 2567,
+      "sequence": 2,
+      "code": "IT-DE-RB",
+      "name": "กลุ่ม RB",
+      "status": "active",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    }
+  ],
+  "classGroupSequenceCounters": {
+    "program_inet:2567": 2,
+    "program_ine:2567": 3,
+    "prog_002:2568": 1,
+    "prog_002:2567": 2
+  }
+}

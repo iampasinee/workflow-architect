@@ -3,6 +3,11 @@ import type { Course, SectionCohort } from '../types';
 export type CourseStatus = 'active' | 'inactive';
 export type CourseSemester = 1 | 2 | 'summer';
 
+export interface CourseTerm {
+  academicYear: number;
+  semester: CourseSemester;
+}
+
 export interface CourseInput {
   code: string;
   name: string;

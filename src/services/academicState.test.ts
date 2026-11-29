@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { initialStudents } from '../data/initialData';
+import { academicStructure, OFFICIAL_FACULTY_NAME } from '../data/academicStructure';
 import {
   academicDeleteError,
   academicPath,
@@ -370,7 +371,7 @@ test('inactive Teacher affiliation is blocked for new assignment but remains rea
 });
 
 test('legacy Teacher affiliation migrates only when an academic record is unambiguous', () => {
-  const state = createInitialAcademicState();
+  const state = migrateAcademicState(createInitialAcademicState(academicStructure));
   const migrated = migrateAcademicTeachers([{
     id: 'teacher-legacy-mapped',
     teacherCode: 'T9001',
@@ -398,4 +399,33 @@ test('legacy Teacher affiliation migrates only when an academic record is unambi
   assert.equal(migrated[1].facultyId, undefined);
   assert.equal(migrated[1].departmentId, undefined);
   assert.equal(migrated[1].department, 'Unknown Department');
+});
+
+test('fresh demo has one faculty, IT department and the five approved majors while persisted hierarchy keeps custom records', () => {
+  const fresh = createInitialAcademicState();
+  assert.deepEqual(fresh.faculties.map((item) => item.name), [OFFICIAL_FACULTY_NAME]);
+  assert.deepEqual(fresh.departments.map((item) => [item.code, item.name]), [['IT', 'ภาควิชาเทคโนโลยีสารสนเทศ']]);
+  assert.deepEqual(Object.fromEntries(fresh.majors.map((item) => [item.code, item.name])), {
+    IT: 'สาขาวิชาเทคโนโลยีสารสนเทศ',
+    ITI: 'สาขาวิชาเทคโนโลยีสารสนเทศ',
+    INE: 'สาขาวิชาวิศวกรรมสารสนเทศและเครือข่าย',
+    INET: 'สาขาวิชาวิศวกรรมสารสนเทศและเครือข่าย',
+    ITT: 'สาขาวิชาเทคโนโลยีสารสนเทศ',
+  });
+  const legacy = createInitialAcademicState(academicStructure);
+  legacy.faculties.push({ ...legacy.faculties[0], id: 'custom-faculty', code: 'QA', name: 'คณะทดสอบ' });
+  const migrated = migrateAcademicState(legacy);
+  assert.deepEqual(migrated, legacy);
+  assert.deepEqual(migrateAcademicState(migrated), migrated);
+});
+
+test('Major Code takes precedence over a shared name and a name-only legacy reference stays unresolved', () => {
+  const academic = createInitialAcademicState();
+  const input = normalizeAcademicInput({ ...activeInput, departmentId: 'department_it', code: 'QA12', name: 'สาขาวิชาเทคโนโลยีสารสนเทศ' });
+  assert.equal(validateAcademicInput(academic, 'majors', input), undefined);
+  assert.ok(validateAcademicInput(academic, 'majors', { ...input, code: 'IT' }));
+  const legacy = { ...initialStudents[0], id: 'qa-name-only', classGroupId: undefined, majorId: undefined, programId: undefined,
+    programCode: undefined, program: input.name };
+  assert.equal(migrateAcademicStudents([legacy], academic)[0].majorId, undefined);
+  assert.equal(migrateAcademicStudents([{ ...legacy, programCode: 'ITI' }], academic)[0].majorId, 'program_iti');
 });

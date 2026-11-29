@@ -30,6 +30,7 @@ import { Modal } from '../common/Modal';
 import { academicSettings, calculateYearLevelFromAdmissionYear, getAdmissionCode, getAdmissionYearOptions } from '../../utils/academicYear';
 import { AcademicStructureWizard } from './AcademicStructureWizard';
 import { AcademicStructureTransactionResult } from '../../services/academicStructureWizard';
+import { remainingLegacyAcademicIds } from '../../services/academicDemoMigration';
 
 const tabs: Array<{ tier: AcademicTier; icon: React.ElementType }> = [
   { tier: 'faculties', icon: Building2 },
@@ -193,6 +194,9 @@ export const FacultiesAndGroupsPage: React.FC = () => {
 
   return (
     <div className="min-w-0 space-y-5">
+      {remainingLegacyAcademicIds(academicState).length > 0 && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        เก็บข้อมูลวิชาการเดิมที่ต้องตรวจสอบไว้ · {remainingLegacyAcademicIds(academicState).join(', ')}
+      </p>}
       <header className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <div className="rounded-2xl border border-blue-100 bg-blue-50 p-3 text-blue-600"><Network className="h-6 w-6" /></div>

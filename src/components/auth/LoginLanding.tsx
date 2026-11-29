@@ -44,6 +44,8 @@ export const LoginLanding: React.FC = () => {
 
   const getDefaultExam = () => examSessions.find((exam) => getEffectiveExamStatus(exam, now) === 'in_progress') || examSessions[0];
   const activeExam = getDefaultExam();
+  const firstTimeDemoStudent = students.find((student) => student.id === 'std_0004' && student.accountStatus === 'active')
+    || students.find((student) => student.isFirstTime && student.accountStatus === 'active');
   const defaultUploadStudent = students.find((student) => {
     if (student.accountStatus !== 'active') return false;
     const submission = submissions.find((item) => item.examId === activeExam?.id && item.studentId === student.id);
@@ -130,7 +132,7 @@ export const LoginLanding: React.FC = () => {
       return;
     }
     const student = type === 'student_first_time'
-      ? students.find((item) => item.isFirstTime) || students[3]
+      ? firstTimeDemoStudent
       : defaultUploadStudent;
     const selectedExam = getDefaultExam();
     if (student) startStudentExamAttempt(student, selectedExam?.id || 'exam_0001');
@@ -181,8 +183,8 @@ export const LoginLanding: React.FC = () => {
       <section aria-label="Workflow Demo" className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white/80 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-100 pb-3"><div className="flex items-center gap-2"><Users className="h-4 w-4 text-blue-600" /><h2 className="text-sm font-bold text-slate-900">จำลองบทบาทและเส้นทางการใช้งาน (Workflow Demo)</h2></div><span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-700"><FlaskConical className="h-3 w-3" />เครื่องมือสำหรับ Development</span></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <PersonaButton title="นักศึกษา (เคยลงทะเบียนแล้ว)" code="6410123456" name="นายสมชาย ใจดี (Somchai)" detail={FRONTEND_DEMO_MODE ? 'ยืนยันใบหน้า → รับทราบระเบียบ → ทดลองส่งใหม่ได้' : 'ยืนยันใบหน้า → รับทราบระเบียบ → อัปโหลดไฟล์'} onClick={() => loginAsPersona('student_returning')} />
-          <PersonaButton title="นักศึกษาใหม่ (เข้าสอบครั้งแรก)" code="6410123459" name="นายณัฐวุฒิ ประเสริฐ (Nattawut)" detail="ตั้งรหัสผ่านสอบ → ลงทะเบียนภาพใบหน้า → เข้าห้องสอบ" onClick={() => loginAsPersona('student_first_time')} />
+          <PersonaButton title="นักศึกษา (เคยลงทะเบียนแล้ว)" code={defaultUploadStudent?.studentCode || '—'} name={defaultUploadStudent?.fullName || '—'} detail={FRONTEND_DEMO_MODE ? 'ยืนยันใบหน้า → รับทราบระเบียบ → ทดลองส่งใหม่ได้' : 'ยืนยันใบหน้า → รับทราบระเบียบ → อัปโหลดไฟล์'} onClick={() => loginAsPersona('student_returning')} />
+          <PersonaButton title="นักศึกษาใหม่ (เข้าสอบครั้งแรก)" code={firstTimeDemoStudent?.studentCode || '—'} name={firstTimeDemoStudent?.fullName || '—'} detail="ตั้งรหัสผ่านสอบ → ลงทะเบียนภาพใบหน้า → เข้าห้องสอบ" onClick={() => loginAsPersona('student_first_time')} />
           <PersonaButton title="อาจารย์คุมสอบ (ยืนยันสิทธิ์แล้ว)" code="T00123" name="ผศ.ดร. อนุชา วิชัยดี" detail="แดชบอร์ด → ติดตามสอบสด → จัดผังที่นั่ง" onClick={() => loginAsPersona('teacher')} />
           <PersonaButton title="ผู้ดูแลระบบส่วนกลาง" code="A0001" name="ปิยดา ดูแลระบบ" detail="แดชบอร์ด → จัดการผู้ใช้ → ห้องสอบและเครื่อง" onClick={() => loginAsPersona('admin')} className="sm:col-span-2 lg:col-span-3" />
         </div>

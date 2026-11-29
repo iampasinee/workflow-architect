@@ -1,3 +1,5 @@
+import type { CourseTerm } from './types/course';
+
 export type Role = 'admin' | 'teacher' | 'student';
 
 export type AppLanguage = 'th' | 'en';
@@ -193,6 +195,7 @@ export interface Course {
   status: 'active' | 'inactive';
   createdAt?: string;
   updatedAt?: string;
+  plannedTerms?: CourseTerm[];
   sections: Section[];
 }
 

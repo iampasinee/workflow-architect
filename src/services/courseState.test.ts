@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initialCourses, initialExamSessions, initialSeatAssignments, initialStudents, initialSubmissions, initialTeachers } from '../data/initialData';
+import { initialCourses, initialExamSessions, initialRooms, initialSeatAssignments, initialStudents, initialSubmissions, initialTeachers, initialViolations } from '../data/initialData';
 import { addCs301DemoCoTeacher } from '../data/teacherCourseDemo';
 import { Course } from '../types';
 import { SectionInput } from '../types/course';
 import { createInitialAcademicState, migrateAcademicStudents } from './academicState';
 import {
   addStudentToSection,
+  changeCoursePlan,
   courseDeleteError,
+  courseOfferingsForTerm,
   courseStudentCount,
   cohortsOverlap,
   coursesForStudent,
@@ -70,7 +72,7 @@ test('CS301 demo exposes two authorized Sections with distinct effective rosters
 
 test('CS301 demo forward update touches only an unchanged seed Section', () => {
   const oldSeed = migrateCourses([{ ...initialCourses[0], sections: initialCourses[0].sections.map((section) =>
-    section.sectionNo === '2' ? { ...section, coTeacherIds: [] } : section) }], academic);
+    section.sectionNo === '2' ? { ...section, coTeacherIds: [], studentCount: 35 } : section) }], academic);
   const updated = addCs301DemoCoTeacher(oldSeed);
   assert.deepEqual(updated[0].sections[0], oldSeed[0].sections[0]);
   assert.deepEqual(updated[0].sections[1].coTeacherIds, ['tch_0001']);
@@ -605,4 +607,75 @@ test('unresolved Section cannot grant snapshot eligibility and canonical histori
   const serialized = JSON.parse(JSON.stringify(migrateExamSections([{ ...identityExam, sectionId: undefined }], [identityCourse])));
   assert.equal(resolveExamSection(serialized[0], [identityCourse]).status, 'ambiguous');
   assert.deepEqual(migrateExamSections(serialized, [identityCourse]), serialized);
+});
+
+test('catalog master and explicit plans exist without Sections or assigned teachers', () => {
+  const input = { code: 'FE01-CATALOG', name: 'รายวิชาทดสอบ', facultyId: baseCourse.facultyId!, departmentId: baseCourse.departmentId!, status: 'active' as const };
+  assert.equal(validateCourseInput(courses, academic, input), undefined);
+  const catalog = saveCourse(courses, academic, input);
+  const course = catalog[0];
+  assert.deepEqual(course.sections, []);
+  assert.ok(validateCourseInput(catalog, academic, { ...input, code: 'fe01-catalog' }));
+  const term = { academicYear: 2570, semester: 'summer' as const };
+  assert.ok(!courseOfferingsForTerm(catalog, term).some((row) => row.course.id === course.id));
+  const planned = changeCoursePlan(catalog, course.id, term, 'add');
+  const [offering] = courseOfferingsForTerm(planned, term);
+  assert.equal(offering.planned, true);
+  assert.deepEqual(offering.sections, []);
+  assert.deepEqual(offering.teacherIds, []);
+  assert.ok(courseDeleteError(offering.course, []));
+  assert.throws(() => changeCoursePlan(planned, course.id, term, 'add'));
+  assert.ok(!courseOfferingsForTerm(planned, { ...term, semester: 1 }).length);
+  assert.deepEqual(saveCourse(planned, academic, { ...input, name: 'แก้ชื่อ' }, course.id)[0].plannedTerms, [term]);
+  assert.deepEqual(migrateCourses(planned, academic)[0].plannedTerms, [term]);
+  assert.equal(courseOfferingsForTerm(changeCoursePlan(planned, course.id, term, 'remove'), term).length, 0);
+});
+
+test('offering counts are scoped to a term and distinct across Section teacher assignments', () => {
+  const [first, second] = baseCourse.sections;
+  const course = { ...baseCourse, sections: [first, { ...second, coTeacherIds: [first.teacherId] }, {
+    ...second, academicYear: first.academicYear - 1, teacherId: 'other', primaryTeacherId: 'other',
+  }] };
+  const term = { academicYear: first.academicYear, semester: 1 as const };
+  const [offering] = courseOfferingsForTerm([course], term);
+  assert.equal(offering.sections.length, 2);
+  assert.deepEqual(offering.teacherIds.sort(), [first.teacherId, second.teacherId].sort());
+  assert.equal(sectionStudentCount(students, first), students.filter((student) => student.accountStatus === 'active' && studentMatchesSection(student, first)).length);
+  assert.equal(courseOfferingsForTerm([course], { ...term, semester: 2 }).length, 0);
+  assert.equal(courseOfferingsForTerm([course], { ...term, academicYear: term.academicYear - 1 })[0].sections.length, 1);
+});
+
+test('matching canonical Exam blocks term reparent while allowing same-term renumber', () => {
+  const section = baseCourse.sections[0];
+  const id = sectionIdOf(baseCourse.id, section);
+  const exam = { ...initialExamSessions[0], courseId: baseCourse.id, sectionId: id };
+  const local = sectionInput({ academicYear: section.academicYear, semester: section.semester as 1, sectionNumber: 33 });
+  assert.equal(sectionReassignmentError(courses, [exam], local, id), undefined);
+  assert.match(sectionReassignmentError(courses, [exam], { ...local, semester: 2 }, id) || '', /ข้อมูลการสอบ/);
+});
+
+test('fresh Course and resolved Exam seeds retain valid academic, roster and history references', () => {
+  const exams = migrateExamSections(initialExamSessions, courses);
+  assert.equal(new Set(initialCourses.map((course) => course.courseCode)).size, initialCourses.length);
+  for (const course of initialCourses) {
+    const department = academic.departments.find((record) => record.id === course.departmentId);
+    assert.equal(department?.facultyId, course.facultyId);
+    for (const section of course.sections) {
+      for (const id of [section.teacherId, ...(section.coTeacherIds || [])]) {
+        assert.ok(initialTeachers.some((teacher) => teacher.id === id));
+      }
+      for (const cohort of section.cohorts || []) {
+        assert.ok(academic.majors.some((major) => major.id === cohort.majorId && major.departmentId === course.departmentId));
+      }
+    }
+  }
+  for (const exam of exams) {
+    assert.equal(examSection(exam, courses)?.id, exam.sectionId);
+    assert.ok(exam.sectionId);
+    assert.ok(initialRooms.some((room) => room.id === exam.roomId));
+  }
+  for (const record of [...initialSeatAssignments, ...initialSubmissions, ...initialViolations]) {
+    assert.ok(exams.some((exam) => exam.id === record.examId));
+    assert.ok(students.some((student) => student.id === record.studentId));
+  }
 });

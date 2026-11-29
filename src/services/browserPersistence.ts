@@ -90,6 +90,17 @@ export function readCollection<T>(storage: Pick<Storage, 'getItem'>, key: string
     for (const row of records) {
       if (key === 'securelab_courses') {
         recordList([row], key, ['courseName', 'courseCode']);
+        if (row.plannedTerms !== undefined) {
+          const terms = recordList(row.plannedTerms, key + '.plannedTerms', []);
+          const unique = new Set<string>();
+          for (const term of terms) {
+            const year = term.academicYear;
+            const termKey = `${year}:${term.semester}`;
+            if (typeof year !== 'number' || !Number.isSafeInteger(year) || year < 2500 || year > 2599 ||
+                ![1, 2, 'summer'].includes(term.semester as number | string) || unique.has(termKey)) invalid(key + '.plannedTerms');
+            unique.add(termKey);
+          }
+        }
         const sectionIds = new Set<string>();
         for (const section of recordList(row.sections, key, [], false)) {
           if (!Number.isSafeInteger(Number(section.sectionNumber ?? section.sectionNo)) ||
@@ -142,7 +153,7 @@ export function openPersistence(storage: Storage) {
     for (const [key, value] of Object.entries(writes)) {
       if (!keys.includes(key) || typeof value !== 'string') return invalid(journalKey);
       if (key === 'securelab_academic_schema_version') {
-        if (value !== '5') invalid(key);
+        if (!/^[5-7]$/.test(value)) invalid(key);
       } else if (key === 'securelab_language') {
         if (value !== 'th') invalid(key);
       } else if (['securelab_academic_mock_students_v1', 'securelab_cs301_teacher_demo_v1'].includes(key)) {
@@ -158,14 +169,14 @@ export function openPersistence(storage: Storage) {
     apply(validated);
   }
   const version = storage.getItem('securelab_academic_schema_version');
-  if (version !== null && !/^[1-5]$/.test(version)) invalid('securelab_academic_schema_version');
+  if (version !== null && !/^[1-7]$/.test(version)) invalid('securelab_academic_schema_version');
   let firstCommit = true;
   const original = new Map(keys.map((key) => [key, storage.getItem(key)]));
   return {
     commit(values: Record<string, string>) {
       const writes = Object.fromEntries(Object.entries(values).filter(([key, value]) => original.get(key) !== value));
       // Keep the source bytes of normalized legacy collections once, before the first migration write.
-      if (firstCommit && !original.get('securelab_migration_originals_v1')) {
+      if (firstCommit && !original.get('securelab_migration_originals_v1') && !('securelab_migration_originals_v1' in writes)) {
         const sources = Object.fromEntries(Object.keys(writes)
           .filter((key) => original.get(key) !== null && original.get(key) !== undefined)
           .map((key) => [key, original.get(key)]));

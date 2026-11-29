@@ -17,8 +17,11 @@ import {
   UserRoundX,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { RowActionMenu } from '../common/RowActionMenu';
+import { studentAccountStatus, studentIdentityError, studentIdentityMatches } from '../../services/studentMaster';
+import { normalizeAuthEmail, normalizeStudentCode } from '../../services/authState';
 import { Student } from '../../types';
-import { academicPath, deriveStudentYearLevel, isAcademicPathActive } from '../../services/academicState';
+import { academicPath, deriveStudentYearLevel, formatMajorLabel, isAcademicPathActive } from '../../services/academicState';
 import {
   academicSettings,
   calculateYearLevelFromAdmissionYear,
@@ -100,7 +103,8 @@ export const StudentEditorForm: React.FC<StudentEditorFormProps> = ({
     group.admissionYear === Number(form.admissionYear)), [academicState.classGroups, formSelection.majorId, form.admissionYear, form.classGroupId]);
 
   const saveStudent = () => {
-    const studentCode = form.studentCode.trim();
+    const studentCode = normalizeStudentCode(form.studentCode);
+    const email = normalizeAuthEmail(form.email);
     const firstName = form.firstName.trim();
     const lastName = form.lastName.trim();
     const admissionYear = Number(form.admissionYear);
@@ -109,7 +113,12 @@ export const StudentEditorForm: React.FC<StudentEditorFormProps> = ({
     const faculty = academicState.faculties.find((item) => item.id === department?.facultyId);
     const year = calculateYearLevelFromAdmissionYear(admissionYear);
     if (!studentCode || !firstName || !lastName || !form.email.trim()) return setError('กรุณากรอกข้อมูลประจำตัวให้ครบถ้วน');
-    if (students.some((item) => item.id !== student?.id && item.studentCode.toLowerCase() === studentCode.toLowerCase())) return setError('มีรหัสนักศึกษานี้อยู่แล้ว');
+    if (!student || studentCode !== student.studentCode || email !== student.email) {
+      const identity = { studentCode, email, fullName: `${firstName} ${lastName}` };
+      const identityError = studentIdentityError(identity);
+      if (identityError) return setError(identityError);
+      if (students.some((item) => item.id !== student?.id && studentIdentityMatches(identity, item))) return setError('มีรหัสนักศึกษาหรืออีเมลนี้ในระบบแล้ว');
+    }
     if (!major || !department || !faculty || !isAcademicPathActive(academicState, 'majors', major.id)) return setError('กรุณาเลือกคณะ ภาควิชา และสาขาวิชาที่เปิดใช้งานให้ครบถ้วน');
     if (!year.isValid) return setError(year.errorMessage || 'ปีการศึกษาที่เข้าไม่ถูกต้อง');
     const values: Omit<Student, 'id'> = {
@@ -119,7 +128,7 @@ export const StudentEditorForm: React.FC<StudentEditorFormProps> = ({
       lastName,
       firstNameEn: firstName,
       lastNameEn: lastName,
-      email: form.email.trim(),
+      email,
       majorId: major.id,
       admissionYear,
       classGroupId: form.classGroupId || undefined,
@@ -131,14 +140,14 @@ export const StudentEditorForm: React.FC<StudentEditorFormProps> = ({
       faceReferenceUrl: form.faceReferenceUrl,
       faceReferenceStatus: form.faceReferenceUrl ? 'available' : 'missing',
       accountStatus: form.accountStatus,
-      isFirstTime: false,
+      isFirstTime: student?.isFirstTime ?? true,
     };
     const success = student ? updateStudent(student.id, values) : addStudent(values);
     if (success) onSuccess();
   };
 
   return <form className="space-y-5" onSubmit={(event) => { event.preventDefault(); saveStudent(); }}>
-    <section className="space-y-3"><h3 className="font-bold text-slate-900">ข้อมูลประจำตัว</h3><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold">รหัสนักศึกษา<input value={form.studentCode} onChange={(event) => { const studentCode = event.target.value; const inferredYear = inferAdmissionYearFromStudentId(studentCode); setForm((current) => { const admissionYear = !admissionYearEdited && inferredYear ? String(inferredYear) : current.admissionYear; const retainedGroup = academicState.classGroups.find((group) => group.id === current.classGroupId && group.admissionYear === Number(admissionYear)); return { ...current, studentCode, admissionYear, classGroupId: retainedGroup ? current.classGroupId : '' }; }); }} className={`${inputClass} mt-1`} /><span className="mt-1 block font-normal text-slate-500">ระบบจะแนะนำปีที่เข้าศึกษาจากเลข 2 หลักแรกเมื่อรหัสนักศึกษาครบ และยังแก้ไขได้</span></label><label className="text-xs font-semibold">อีเมล<input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className={`${inputClass} mt-1`} /></label><label className="text-xs font-semibold">ชื่อ<input value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} className={`${inputClass} mt-1`} /></label><label className="text-xs font-semibold">นามสกุล<input value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} className={`${inputClass} mt-1`} /></label></div></section>
+    <section className="space-y-3"><h3 className="font-bold text-slate-900">ข้อมูลประจำตัว</h3><div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-semibold">รหัสนักศึกษา<input value={form.studentCode} onChange={(event) => { const studentCode = event.target.value; const inferredYear = inferAdmissionYearFromStudentId(normalizeStudentCode(studentCode)); setForm((current) => { const admissionYear = !admissionYearEdited && inferredYear ? String(inferredYear) : current.admissionYear; const retainedGroup = academicState.classGroups.find((group) => group.id === current.classGroupId && group.admissionYear === Number(admissionYear)); return { ...current, studentCode, admissionYear, classGroupId: retainedGroup ? current.classGroupId : '' }; }); }} className={`${inputClass} mt-1`} /><span className="mt-1 block font-normal text-slate-500">ระบบจะแนะนำปีที่เข้าศึกษาจากเลข 2 หลักแรกเมื่อรหัสนักศึกษาครบ และยังแก้ไขได้</span></label><label className="text-xs font-semibold">อีเมล<input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} className={`${inputClass} mt-1`} /></label><label className="text-xs font-semibold">ชื่อ<input value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} className={`${inputClass} mt-1`} /></label><label className="text-xs font-semibold">นามสกุล<input value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} className={`${inputClass} mt-1`} /></label></div></section>
     <section className="space-y-3 border-t pt-4">
       <h3 className="font-bold text-slate-900">ข้อมูลการศึกษา</h3>
       <AcademicCascade
@@ -167,15 +176,30 @@ export const StudentEditorForm: React.FC<StudentEditorFormProps> = ({
         <label className="text-xs font-semibold">กลุ่มเรียน (ไม่บังคับ)<select value={form.classGroupId} onChange={(event) => setForm({ ...form, classGroupId: event.target.value })} disabled={!formSelection.majorId || !form.admissionYear} className={`${inputClass} mt-1`}><option value="">ยังไม่กำหนด</option>{matchingFormGroups.map((group) => <option key={group.id} value={group.id}>{group.code}{group.name ? ` · ${group.name}` : ''}{group.status === 'inactive' ? ' (ปิดใช้งาน)' : ''}</option>)}</select><span className="mt-1 block font-normal text-slate-500">แสดงเฉพาะกลุ่มที่ตรงกับสาขาวิชาและปีที่เข้าศึกษา</span></label>
       </div>
     </section>
-    <section className="grid gap-3 border-t pt-4 sm:grid-cols-2"><label className="text-xs font-semibold">สถานะบัญชี<select value={form.accountStatus} onChange={(event) => setForm({ ...form, accountStatus: event.target.value as Student['accountStatus'] })} className={`${inputClass} mt-1`}><option value="active">ปกติ</option><option value="suspended">ถูกระงับ</option><option value="graduated_inactive">พ้นสภาพ</option></select></label><label className="text-xs font-semibold">URL ข้อมูลใบหน้า<input value={form.faceReferenceUrl} onChange={(event) => setForm({ ...form, faceReferenceUrl: event.target.value })} className={`${inputClass} mt-1`} /></label></section>
+    <section className="grid gap-3 border-t pt-4 sm:grid-cols-2"><label className="text-xs font-semibold">สถานะบัญชี<select value={form.accountStatus} onChange={(event) => setForm({ ...form, accountStatus: event.target.value as Student['accountStatus'] })} className={`${inputClass} mt-1`}><option value="active">ปกติ</option><option value="suspended">ถูกระงับ</option><option value="graduated_inactive">พ้นสภาพ</option></select></label>{student && <label className="text-xs font-semibold">URL ข้อมูลใบหน้าสำหรับเดโมการสอบ<input value={form.faceReferenceUrl} onChange={(event) => setForm({ ...form, faceReferenceUrl: event.target.value })} className={`${inputClass} mt-1`} /></label>}</section>
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-xs text-red-700">{error}</p>}
     <div className="flex justify-end gap-2 border-t pt-4"><button type="button" onClick={onCancel} className={`${buttonClass} border`}>{secondaryLabel}</button><button className={`${buttonClass} bg-blue-600 text-white`}>{student ? 'บันทึกการแก้ไข' : 'บันทึกข้อมูลนักศึกษา'}</button></div>
   </form>;
 };
 
+const operationalStatusLabels: Record<Student['accountStatus'], string> = {
+  active: 'ปกติ',
+  suspended: 'ถูกระงับ',
+  graduated_inactive: 'พ้นสภาพ',
+};
+
+function StudentStatus({ tone, children }: { tone: 'positive' | 'neutral' | 'danger'; children: React.ReactNode }) {
+  const color = {
+    positive: 'bg-emerald-50 text-emerald-800',
+    neutral: 'bg-slate-100 text-slate-600',
+    danger: 'bg-red-50 text-red-700',
+  }[tone];
+  return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 font-medium ${color}`}>{children}</span>;
+}
+
 export const StudentManagement: React.FC = () => {
   const [importOpen, setImportOpen] = useState(false);
-  const { students, academicState, deleteStudent, updateAccountStatus, showToast } = useApp();
+  const { students, academicState, mockAuthUsers, deleteStudent, updateAccountStatus, showToast } = useApp();
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [search, setSearch] = useState('');
   const [selection, setSelection] = useState<AcademicSelection>(emptyAcademicSelection);
@@ -184,45 +208,62 @@ export const StudentManagement: React.FC = () => {
   const [groupFilter, setGroupFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [faceFilter, setFaceFilter] = useState('');
+  const [registrationFilter, setRegistrationFilter] = useState('');
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<Student | 'new' | null>(null);
   const [detail, setDetail] = useState<Student | null>(null);
+  const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ student: Student; action: 'delete' | 'status' } | null>(null);
 
   const resolved = useMemo(() => students.map((student) => {
     const path = student.majorId ? academicPath(academicState, 'majors', student.majorId) : undefined;
     const year = deriveStudentYearLevel(student);
     const classGroup = academicState.classGroups.find((group) => group.id === student.classGroupId);
-    return { student, path, year, classGroup };
-  }), [students, academicState]);
+    return { student, path, year, classGroup, ...studentAccountStatus(student, mockAuthUsers) };
+  }), [students, academicState, mockAuthUsers]);
 
   const admissionYears = useMemo<number[]>(() => [...new Set<number>(students.flatMap((student): number[] =>
     Number.isSafeInteger(student.admissionYear) ? [student.admissionYear as number] : []))].sort((a, b) => b - a), [students]);
   const yearLevels = useMemo<number[]>(() => [...new Set<number>(resolved.flatMap((row): number[] =>
     row.year?.isValid ? [row.year.yearLevel] : []))].sort((a, b) => a - b), [resolved]);
 
-  const filtered = useMemo(() => resolved.filter(({ student, path, year }) => {
-    if (filterMode === 'all') {
-      const haystack = [student.studentCode, student.fullName, student.firstName, student.lastName, student.email]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      const hasFaceData = Boolean(student.faceReferenceUrl);
-      return haystack.includes(search.trim().toLowerCase()) &&
-        (!statusFilter || student.accountStatus === statusFilter) &&
-        (!faceFilter || (faceFilter === 'available' ? hasFaceData : !hasFaceData));
-    }
-    return (!selection.facultyId || path?.faculty?.id === selection.facultyId) &&
+  const filtered = useMemo(() => resolved.filter(({ student, path, year, registered, faceEnrolled }) => {
+    const haystack = [student.studentCode, student.fullName, student.firstName, student.lastName, student.email]
+      .filter(Boolean).join(' ').toLowerCase();
+    if (!haystack.includes(search.trim().toLowerCase()) ||
+        (statusFilter && student.accountStatus !== statusFilter) ||
+        (registrationFilter && registered !== (registrationFilter === 'yes')) ||
+        (faceFilter && faceEnrolled !== (faceFilter === 'yes'))) return false;
+    return filterMode === 'all' || ((!selection.facultyId || path?.faculty?.id === selection.facultyId) &&
       (!selection.departmentId || path?.department?.id === selection.departmentId) &&
       (!selection.majorId || student.majorId === selection.majorId) &&
       (!admissionFilter || student.admissionYear === Number(admissionFilter)) &&
       (!yearFilter || year?.yearLevel === Number(yearFilter)) &&
-      (!groupFilter || (groupFilter === '__unassigned__' ? !student.classGroupId : student.classGroupId === groupFilter));
-  }), [resolved, filterMode, search, statusFilter, faceFilter, selection, admissionFilter, yearFilter, groupFilter]);
+      (!groupFilter || (groupFilter === '__unassigned__' ? !student.classGroupId : student.classGroupId === groupFilter)));
+  }), [resolved, filterMode, search, statusFilter, faceFilter, registrationFilter, selection, admissionFilter, yearFilter, groupFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
-  useEffect(() => setPage(1), [filterMode, search, selection, admissionFilter, yearFilter, groupFilter, statusFilter, faceFilter]);
+  const ordered = filterMode === 'admission'
+    ? [...filtered].sort((left, right) => (right.student.admissionYear || 0) - (left.student.admissionYear || 0))
+    : filtered;
+  const visible = ordered.slice((page - 1) * pageSize, page * pageSize);
+  const groups = new Map<number, typeof visible>();
+  const groupCounts = new Map<number, number>();
+  if (filterMode === 'admission') {
+    for (const { student } of filtered) {
+      const year = student.admissionYear || 0;
+      groupCounts.set(year, (groupCounts.get(year) || 0) + 1);
+    }
+    for (const entry of visible) {
+      const year = entry.student.admissionYear || 0;
+      const entries = groups.get(year);
+      if (entries) entries.push(entry);
+      else groups.set(year, [entry]);
+    }
+  } else if (visible.length) {
+    groups.set(0, visible);
+  }
+  useEffect(() => { setPage(1); setOpenActionId(null); }, [filterMode, search, selection, admissionFilter, yearFilter, groupFilter, statusFilter, faceFilter, registrationFilter]);
   useEffect(() => setPage((current) => Math.min(current, totalPages)), [totalPages]);
 
   const openEditor = (student?: Student) => {
@@ -231,7 +272,12 @@ export const StudentManagement: React.FC = () => {
 
   const exportCsv = () => {
     const header = ['รหัสนักศึกษา', 'ชื่อ-นามสกุล', 'อีเมล', 'คณะ', 'ภาควิชา', 'สาขาวิชา', 'ปีที่เข้าศึกษา', 'ชั้นปี', 'กลุ่มเรียน', 'สถานะ'];
-    const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const escape = (value: unknown) => {
+      const text = String(value ?? '');
+      // Keep formula-looking user text literal when the CSV is opened in a spreadsheet.
+      const prefix = /^(?:[\t\r\n]|[\s\uFEFF]*[=+\-@＝＋－＠])/u.test(text) ? "'" : '';
+      return `"${prefix}${text.replace(/"/g, '""')}"`;
+    };
     const lines = filtered.map(({ student, path, year, classGroup }) => [
       student.studentCode,
       student.fullName,
@@ -267,7 +313,7 @@ export const StudentManagement: React.FC = () => {
 
   return <div className="min-w-0 space-y-5">
     <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600 text-white"><GraduationCap className="h-5 w-5" /></span><div><h1 className="text-xl font-bold text-slate-950">จัดการข้อมูลนักศึกษา</h1><p className="text-xs text-slate-500">จัดการข้อมูลประจำตัว สาขาวิชา ปีที่เข้าศึกษา และสถานะบัญชี</p></div></div>
+      <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-600 text-white"><GraduationCap className="h-5 w-5" /></span><div><h1 className="text-xl font-bold text-slate-950">จัดการข้อมูลนักศึกษา</h1><p className="text-xs text-slate-500">การลงทะเบียนใบหน้าในหน้านี้เป็นการจำลอง</p></div></div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setImportOpen(true)} className={`${buttonClass} border border-slate-200 bg-white`}>นำเข้ารายชื่อนักศึกษา</button>
         <button type="button" onClick={() => openEditor()} className={`${buttonClass} bg-blue-600 text-white`}><Plus className="h-4 w-4" />เพิ่มนักศึกษาใหม่</button>
@@ -278,9 +324,9 @@ export const StudentManagement: React.FC = () => {
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {[
         { label: 'นักศึกษาทั้งหมด', value: students.length, icon: GraduationCap, color: 'text-blue-600' },
-        { label: 'สถานะปกติ', value: students.filter((student) => student.accountStatus === 'active').length, icon: UserRoundCheck, color: 'text-emerald-600' },
+        { label: 'ลงทะเบียนแล้ว', value: resolved.filter((row) => row.registered).length, icon: UserRoundCheck, color: 'text-emerald-600' },
         { label: 'ถูกระงับ / พ้นสภาพ', value: students.filter((student) => student.accountStatus !== 'active').length, icon: UserRoundX, color: 'text-red-600' },
-        { label: 'มีข้อมูลใบหน้า', value: students.filter((student) => Boolean(student.faceReferenceUrl)).length, icon: Eye, color: 'text-violet-600' },
+        { label: 'ลงทะเบียนใบหน้าแล้ว (จำลอง)', value: resolved.filter((row) => row.faceEnrolled).length, icon: Eye, color: 'text-violet-600' },
       ].map(({ label, value, icon: Icon, color }) => <div key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex justify-between text-xs text-slate-500"><span>{label}</span><Icon className={`h-4 w-4 ${color}`} /></div><strong className={`mt-3 block text-2xl ${color}`}>{value}</strong></div>)}
     </div>
 
@@ -301,11 +347,13 @@ export const StudentManagement: React.FC = () => {
         <button type="button" onClick={exportCsv} className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}><Download className="h-4 w-4" />ส่งออก CSV</button>
       </div>
 
-      {filterMode === 'all' ? <div className="grid items-end gap-3 lg:grid-cols-[minmax(0,1fr)_220px_220px]">
+      <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_repeat(3,minmax(0,180px))]">
         <label className="relative min-w-0"><span className="sr-only">ค้นหานักศึกษา</span><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหารหัสนักศึกษา / ชื่อ-นามสกุล..." className={`${inputClass} pl-9`} /></label>
         <label className="space-y-1 text-xs font-semibold text-slate-700"><span>สถานะบัญชี</span><select aria-label="สถานะบัญชี" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={inputClass}><option value="">ทุกสถานะบัญชี</option><option value="active">ปกติ</option><option value="suspended">ถูกระงับ</option><option value="graduated_inactive">พ้นสภาพ</option></select></label>
-        <label className="space-y-1 text-xs font-semibold text-slate-700"><span>ข้อมูลใบหน้า</span><select aria-label="สถานะข้อมูลใบหน้า" value={faceFilter} onChange={(event) => setFaceFilter(event.target.value)} className={inputClass}><option value="">ทุกสถานะข้อมูลใบหน้า</option><option value="available">มีข้อมูลใบหน้า</option><option value="missing">ไม่มีข้อมูลใบหน้า</option></select></label>
-      </div> : <div className="space-y-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+        <label className="space-y-1 text-xs font-semibold text-slate-700"><span>การลงทะเบียน</span><select aria-label="การลงทะเบียน" value={registrationFilter} onChange={(event) => setRegistrationFilter(event.target.value)} className={inputClass}><option value="">ทุกสถานะการลงทะเบียน</option><option value="yes">ลงทะเบียนแล้ว</option><option value="no">ยังไม่ลงทะเบียน</option></select></label>
+        <label className="space-y-1 text-xs font-semibold text-slate-700"><span>การลงทะเบียนใบหน้า (จำลอง)</span><select aria-label="การลงทะเบียนใบหน้า (จำลอง)" value={faceFilter} onChange={(event) => setFaceFilter(event.target.value)} className={inputClass}><option value="">ทุกสถานะใบหน้า</option><option value="yes">ลงทะเบียนใบหน้าแล้ว (จำลอง)</option><option value="no">ยังไม่ลงทะเบียนใบหน้า</option></select></label>
+      </div>
+      {filterMode === 'admission' && <div className="space-y-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
         <div><h2 className="text-sm font-bold text-slate-900">ตัวกรองข้อมูลการศึกษา</h2><p className="mt-1 text-xs text-slate-500">เลือกคณะ ภาควิชา สาขาวิชา และปีที่เข้าศึกษาเพื่อกรองนักศึกษา</p></div>
         <AcademicCascade value={selection} onChange={(next) => {
           setSelection(next);
@@ -321,15 +369,27 @@ export const StudentManagement: React.FC = () => {
     </section>
 
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">รหัสนักศึกษา</th><th className="px-4 py-3">ชื่อ-นามสกุล</th><th className="px-4 py-3">สาขาวิชา</th><th className="px-4 py-3">ปีที่เข้าศึกษา</th><th className="px-4 py-3">ชั้นปี</th><th className="px-4 py-3">กลุ่มเรียน</th><th className="px-4 py-3">สถานะ</th><th className="px-4 py-3 text-right">การดำเนินการ</th></tr></thead><tbody className="divide-y divide-slate-100">
-        {visible.map(({ student, path, year, classGroup }) => <tr key={student.id} className="hover:bg-slate-50"><td className="px-4 py-4 font-mono font-semibold">{student.studentCode}</td><td className="px-4 py-4 font-semibold">{student.fullName}</td><td className="max-w-[320px] px-4 py-4">{path?.major ? <span className="inline-flex rounded-md bg-blue-50 px-2 py-1 text-blue-700">[{path.major.code}] {path.major.name}</span> : <span className="text-amber-600">ยังไม่กำหนด</span>}</td><td className="whitespace-nowrap px-4 py-4 font-semibold">{student.admissionYear ? `ปีที่เข้าศึกษา ${getAdmissionCode(student.admissionYear)}` : '—'}</td><td className="whitespace-nowrap px-4 py-4">{year?.isValid ? `ชั้นปี ${year.yearLevel}` : '—'}</td><td className="whitespace-nowrap px-4 py-4">{classGroup ? <span className="rounded-md bg-violet-50 px-2 py-1 font-semibold text-violet-700">{classGroup.code}</span> : <span className="text-slate-400">ยังไม่กำหนด</span>}</td><td className="px-4 py-4"><span className={`whitespace-nowrap rounded-full border px-2 py-1 text-[10px] ${student.accountStatus === 'active' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>{student.accountStatus === 'active' ? 'ปกติ' : student.accountStatus === 'suspended' ? 'ถูกระงับ' : 'พ้นสภาพ'}</span></td><td className="px-3 py-3"><div className="flex justify-end">{[
-          { label: 'ดูรายละเอียด', icon: Eye, action: () => setDetail(student) },
-          { label: 'แก้ไข', icon: Pencil, action: () => openEditor(student) },
-          { label: student.accountStatus === 'active' ? 'ระงับบัญชี' : 'เปิดใช้งานบัญชี', icon: AlertTriangle, action: () => setConfirm({ student, action: 'status' }) },
-          { label: 'ลบ', icon: Trash2, action: () => setConfirm({ student, action: 'delete' }) },
-        ].map(({ label, icon: Icon, action }) => <button key={label} type="button" onClick={action} title={label} aria-label={label} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-600"><Icon className="h-4 w-4" /></button>)}</div></td></tr>)}
-        {!visible.length && <tr><td colSpan={8} className="px-4 py-14 text-center text-slate-400">ไม่พบนักศึกษาที่ตรงกับเงื่อนไข</td></tr>}
-      </tbody></table></div>
+      <div className="overflow-x-auto"><table className="w-full min-w-[1090px] text-left text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">รหัสนักศึกษา</th><th className="px-4 py-3">ชื่อ-นามสกุล</th><th className="px-4 py-3">สาขาวิชา</th><th className="px-4 py-3">ปีที่เข้าศึกษา</th><th className="px-4 py-3">ชั้นปี</th><th className="px-4 py-3">กลุ่มเรียน</th><th className="px-4 py-3">สถานะ</th><th className="whitespace-nowrap px-3 py-3">การลงทะเบียน</th><th className="whitespace-nowrap px-3 py-3">การลงทะเบียนใบหน้า</th><th className="w-24 whitespace-nowrap px-2 py-3 text-center">การดำเนินการ</th></tr></thead>
+        {[...groups].map(([admissionYear, entries]) => <tbody key={admissionYear} className="divide-y divide-slate-100">
+        {filterMode === 'admission' && <tr><th scope="rowgroup" role="rowheader" colSpan={10} className="border-t border-blue-100 bg-blue-50 px-4 py-2 font-semibold text-blue-800">
+          {admissionYear ? 'ปีที่เข้าศึกษา ' + getAdmissionCode(admissionYear) : 'ยังไม่กำหนดปีที่เข้าศึกษา'} · {groupCounts.get(admissionYear)} คน
+        </th></tr>}
+        {entries.map(({ student, path, year, classGroup, registered, faceEnrolled }) => <tr key={student.id} className="hover:bg-slate-50"><td className="px-4 py-4 font-mono font-semibold">{student.studentCode}</td><td className="px-4 py-4 font-semibold">{student.fullName}<div className="mt-1 max-w-52 break-all font-normal text-slate-500">{student.email}</div></td><td className="max-w-[320px] px-4 py-4">{path?.major ? <span className="inline-flex rounded-md bg-blue-50 px-2 py-1 text-blue-700">{formatMajorLabel(path.major)}</span> : <span className="text-amber-600">ยังไม่กำหนด</span>}</td><td className="whitespace-nowrap px-4 py-4 font-semibold">{student.admissionYear ? getAdmissionCode(student.admissionYear) : '—'}</td><td className="whitespace-nowrap px-4 py-4">{year?.isValid ? year.yearLevel : '—'}</td><td className="whitespace-nowrap px-4 py-4">{classGroup ? <span className="rounded-md bg-violet-50 px-2 py-1 font-semibold text-violet-700">{classGroup.code}</span> : <span className="text-slate-400">ยังไม่กำหนด</span>}</td><td className="px-3 py-4"><StudentStatus tone={student.accountStatus === 'active' ? 'positive' : 'danger'}>{operationalStatusLabels[student.accountStatus]}</StudentStatus></td>
+          <td className="px-3 py-4"><StudentStatus tone={registered ? 'positive' : 'neutral'}>{registered ? 'ลงทะเบียนแล้ว' : 'ยังไม่ลงทะเบียน'}</StudentStatus></td>
+          <td className="px-3 py-4"><StudentStatus tone={faceEnrolled ? 'positive' : 'neutral'}>{faceEnrolled ? 'ลงทะเบียนแล้ว' : 'ยังไม่ลงทะเบียน'}</StudentStatus></td>
+          <td className="px-2 py-3 text-center">
+            <RowActionMenu label={`การดำเนินการของ ${student.studentCode}`} open={openActionId === student.id}
+              onOpenChange={(open) => setOpenActionId((current) => open ? student.id : current === student.id ? null : current)}
+              actions={[
+                { label: 'ดูรายละเอียด', icon: Eye, run: () => setDetail(student) },
+                { label: 'แก้ไขข้อมูล', icon: Pencil, run: () => openEditor(student) },
+                { label: student.accountStatus === 'active' ? 'ระงับการใช้งาน' : 'เปิดใช้งาน', icon: AlertTriangle, run: () => setConfirm({ student, action: 'status' }) },
+                { label: 'ลบข้อมูล', icon: Trash2, destructive: true, run: () => setConfirm({ student, action: 'delete' }) },
+              ]} />
+          </td></tr>)}
+        </tbody>)}
+        {!visible.length && <tbody><tr><td colSpan={10} className="px-4 py-14 text-center text-slate-400">ไม่พบนักศึกษาที่ตรงกับเงื่อนไข</td></tr></tbody>}
+      </table></div>
       <footer className="flex items-center justify-between border-t bg-slate-50/50 px-4 py-3 text-xs text-slate-500"><span>แสดง {filtered.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filtered.length)} จาก {filtered.length} รายการ</span><div className="flex items-center gap-2"><button type="button" aria-label="หน้าก่อนหน้า" disabled={page === 1} onClick={() => setPage((current) => current - 1)} className={`${buttonClass} border`}><ChevronLeft className="h-4 w-4" /></button><span>{page} / {totalPages}</span><button type="button" aria-label="หน้าถัดไป" disabled={page === totalPages} onClick={() => setPage((current) => current + 1)} className={`${buttonClass} border`}><ChevronRight className="h-4 w-4" /></button></div></footer>
     </section>
 
@@ -342,8 +402,8 @@ export const StudentManagement: React.FC = () => {
       />}
     </Modal>
 
-    <Modal isOpen={Boolean(detail)} onClose={() => setDetail(null)} title="รายละเอียดนักศึกษา" maxWidth="640">{detail && (() => { const path = detail.majorId ? academicPath(academicState, 'majors', detail.majorId) : undefined; const year = deriveStudentYearLevel(detail); const classGroup = academicState.classGroups.find((group) => group.id === detail.classGroupId); return <dl className="space-y-3 text-sm">{[['รหัสนักศึกษา', detail.studentCode], ['ชื่อ-นามสกุล', detail.fullName], ['อีเมล', detail.email], ['คณะ', path?.faculty?.name || '—'], ['ภาควิชา', path?.department?.name || '—'], ['สาขาวิชา', path?.major ? `[${path.major.code}] ${path.major.name}` : '—'], ['ปีที่เข้าศึกษา', detail.admissionYear ? `ปีที่เข้าศึกษา ${getAdmissionCode(detail.admissionYear)}` : '—'], ['ชั้นปี', year?.isValid ? String(year.yearLevel) : '—'], ['กลุ่มเรียน', classGroup?.code || 'ยังไม่กำหนด']].map(([label, value]) => <div key={label} className="flex justify-between gap-4 border-b pb-2"><dt className="text-slate-500">{label}</dt><dd className="text-right font-semibold">{value}</dd></div>)}</dl>; })()}</Modal>
+    <Modal isOpen={Boolean(detail)} onClose={() => setDetail(null)} title="รายละเอียดนักศึกษา" maxWidth="640">{detail && (() => { const path = detail.majorId ? academicPath(academicState, 'majors', detail.majorId) : undefined; const year = deriveStudentYearLevel(detail); const classGroup = academicState.classGroups.find((group) => group.id === detail.classGroupId); const auth = studentAccountStatus(detail, mockAuthUsers); return <dl className="space-y-3 text-sm">{[['รหัสนักศึกษา', detail.studentCode], ['ชื่อ-นามสกุล', detail.fullName], ['อีเมล', detail.email], ['คณะ', path?.faculty?.name || '—'], ['ภาควิชา', path?.department?.name || '—'], ['สาขาวิชา', path?.major ? `[${path.major.code}] ${path.major.name}` : '—'], ['ปีที่เข้าศึกษา', detail.admissionYear ? `ปีที่เข้าศึกษา ${getAdmissionCode(detail.admissionYear)}` : '—'], ['ชั้นปี', year?.isValid ? String(year.yearLevel) : '—'], ['กลุ่มเรียน', classGroup?.code || 'ยังไม่กำหนด'], ['สถานะ', operationalStatusLabels[detail.accountStatus]], ['การลงทะเบียน', auth.registered ? 'ลงทะเบียนแล้ว' : 'ยังไม่ลงทะเบียน'], ['ใบหน้า', auth.faceEnrolled ? 'ลงทะเบียนใบหน้าแล้ว (จำลอง)' : 'ยังไม่ลงทะเบียนใบหน้า']].map(([label, value]) => <div key={label} className="flex justify-between gap-4 border-b pb-2"><dt className="text-slate-500">{label}</dt><dd className="text-right font-semibold">{value}</dd></div>)}</dl>; })()}</Modal>
 
-    <Modal isOpen={Boolean(confirm)} onClose={() => setConfirm(null)} title={confirm?.action === 'delete' ? 'ยืนยันการลบนักศึกษา' : 'ยืนยันการเปลี่ยนสถานะบัญชี'}>{confirm && <div className="space-y-4 text-sm"><p>ยืนยัน{confirm.action === 'delete' ? 'ลบ' : confirm.student.accountStatus === 'active' ? 'ระงับบัญชี' : 'เปิดใช้งานบัญชี'} “{confirm.student.fullName}” หรือไม่?</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setConfirm(null)} className={`${buttonClass} border`}>ยกเลิก</button><button type="button" onClick={() => { const success = confirm.action === 'delete' ? deleteStudent(confirm.student.id) : (updateAccountStatus(confirm.student.id, confirm.student.accountStatus === 'active' ? 'suspended' : 'active'), true); if (success) setConfirm(null); }} className={`${buttonClass} bg-blue-600 text-white`}>ยืนยัน</button></div></div>}</Modal>
+    <Modal isOpen={Boolean(confirm)} onClose={() => setConfirm(null)} title={confirm?.action === 'delete' ? 'ยืนยันการลบนักศึกษา' : 'ยืนยันการเปลี่ยนสถานะบัญชี'}>{confirm && <div className="space-y-4 text-sm"><p>ยืนยัน{confirm.action === 'delete' ? 'ลบ' : confirm.student.accountStatus === 'active' ? 'ระงับบัญชี' : 'เปิดใช้งานบัญชี'} “{confirm.student.fullName}” หรือไม่?</p><div className="flex justify-end gap-2"><button type="button" onClick={() => setConfirm(null)} className={`${buttonClass} border`}>ยกเลิก</button><button type="button" onClick={() => { const success = confirm.action === 'delete' ? deleteStudent(confirm.student.id) : updateAccountStatus(confirm.student.id, confirm.student.accountStatus === 'active' ? 'suspended' : 'active'); if (success) setConfirm(null); }} className={`${buttonClass} bg-blue-600 text-white`}>ยืนยัน</button></div></div>}</Modal>
   </div>;
 };
