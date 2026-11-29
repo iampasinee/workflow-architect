@@ -37,10 +37,10 @@ import { StagedUploadRecord, StagedUploadStatus } from '../../types/stagedUpload
 import { findCurrentAttemptPreviewFile } from '../../services/filePreview';
 import {
   deleteStagedUpload,
+  patchStagedUpload,
   saveQuestionFiles,
   getStagedUploads,
   reserveUploadSequences,
-  saveStagedUpload,
 } from '../../services/stagedUploadStorage';
 
 const thaiExamCopy: Record<string, { instructions: string; rules: Record<string, string> }> = {
@@ -168,6 +168,7 @@ export const ExamSessionView: React.FC = () => {
     conflicts: StagedUploadRecord[];
   } | null>(null);
   const preparing = useRef(false);
+  const [fileMutationPending, setFileMutationPending] = useState(false);
   const [stagingLoaded, setStagingLoaded] = useState(false);
   const [timeoutStatus, setTimeoutStatus] = useState<'idle' | 'processing' | 'submitted' | 'no_files'>('idle');
 
@@ -193,6 +194,8 @@ export const ExamSessionView: React.FC = () => {
     studentExamAttemptId,
   );
   const currentAttemptFiles = stagedFiles.filter((file) => file.sessionKey === stagingSessionKey);
+  const latestFiles = useRef(currentAttemptFiles);
+  latestFiles.current = currentAttemptFiles;
   const previewRecord = previewUploadId && sessionStep === 'upload'
     ? findCurrentAttemptPreviewFile(currentAttemptFiles, stagingSessionKey, previewUploadId) || null
     : null;
@@ -239,50 +242,40 @@ export const ExamSessionView: React.FC = () => {
     );
   };
 
-  const updateStagedFile = (uploadId: string, updates: Partial<StagedUploadRecord>) => {
-    setStagedFiles((previous) =>
-      previous.map((record) => {
-        if (record.uploadId !== uploadId) return record;
-        const updated = { ...record, ...updates };
-        void saveStagedUpload(updated);
-        return updated;
-      })
-    );
+  const updateStagedFile = async (uploadId: string, updates: Parameters<typeof patchStagedUpload>[2]) => {
+    try {
+      const updated = await patchStagedUpload(stagingSessionKey, uploadId, updates);
+      setStagedFiles((previous) => previous.map((record) => record.uploadId === uploadId ? updated : record));
+      return true;
+    } catch {
+      showToast('บันทึกสถานะไฟล์ไม่สำเร็จ', 'กรุณาตรวจสอบพื้นที่จัดเก็บและเปิดรายการอีกครั้ง', 'error');
+      return false;
+    }
   };
 
-  const startMockUpload = (uploadId: string) => {
-    const existingTimer = uploadTimersRef.current.get(uploadId);
-    if (existingTimer) window.clearInterval(existingTimer);
-
-    const timer = window.setInterval(() => {
-      setStagedFiles((previous) =>
-        previous.map((record) => {
-          if (record.uploadId !== uploadId || record.status !== 'uploading') return record;
-
-          const progress = Math.min(100, record.progress + 20);
-          const shouldFail = record.originalName.toLowerCase().includes('upload-fail');
-          const status: StagedUploadStatus =
-            progress === 100 ? (shouldFail ? 'failed' : 'ready') : 'uploading';
-          const updated: StagedUploadRecord = {
-            ...record,
-            progress,
-            status,
-            lastUpdated: new Date().toISOString(),
-            errorReason: shouldFail && progress === 100
-              ? 'Simulated temporary storage transfer failure.'
-              : undefined,
-          };
-          void saveStagedUpload(updated);
-
-          if (progress === 100) {
-            window.clearInterval(timer);
-            uploadTimersRef.current.delete(uploadId);
-          }
-          return updated;
-        })
-      );
+  const startMockUpload = (file: StagedUploadRecord) => {
+    const { uploadId } = file;
+    const existing = uploadTimersRef.current.get(uploadId);
+    if (existing) window.clearInterval(existing);
+    let progress = file.progress;
+    let pending = false;
+    const timer = window.setInterval(async () => {
+      if (pending) return;
+      pending = true;
+      progress = Math.min(100, progress + 20);
+      const failed = progress === 100 && file.originalName.toLowerCase().includes('upload-fail');
+      const saved = await updateStagedFile(uploadId, {
+        progress,
+        status: progress < 100 ? 'uploading' : failed ? 'failed' : 'ready',
+        errorReason: failed ? 'Simulated temporary storage transfer failure.' : undefined,
+        lastUpdated: new Date().toISOString(),
+      });
+      if (!saved || progress === 100) {
+        window.clearInterval(timer);
+        uploadTimersRef.current.delete(uploadId);
+      }
+      pending = false;
     }, 450);
-
     uploadTimersRef.current.set(uploadId, timer);
   };
 
@@ -298,13 +291,13 @@ export const ExamSessionView: React.FC = () => {
         setStagedFiles(sorted);
         setStagingLoaded(true);
         sorted.filter((record) => record.status === 'uploading').forEach((record) => {
-          startMockUpload(record.uploadId);
+          startMockUpload(record);
         });
       })
       .catch(() => {
         if (!cancelled) {
           setStagedFiles([]);
-          setStagingLoaded(true);
+          setStagingLoaded(false);
           showToast('ไม่สามารถใช้พื้นที่จัดเก็บชั่วคราวได้', 'ไม่สามารถกู้คืนไฟล์ที่เตรียมไว้จากพื้นที่จัดเก็บของเบราว์เซอร์', 'error');
         }
       });
@@ -422,11 +415,13 @@ export const ExamSessionView: React.FC = () => {
       return;
     }
     preparing.current = true;
+    setFileMutationPending(true);
     try {
-      const sequences = await reserveUploadSequences(stagingSessionKey, files.length);
-      const records = files.map((file, index) => {
-        const record = createStagedRecord(file, sequences[index]);
-        const old = replaced.find((item) => item.extension === record.extension);
+      const sequences = await reserveUploadSequences(stagingSessionKey, files.length - replaced.length);
+      let nextNew = 0;
+      const records = files.map((file) => {
+        const old = replaced.find((item) => item.extension === getFileExtension(file.name));
+        const record = createStagedRecord(file, old?.uploadSequence ?? sequences[nextNew++]);
         return old ? { ...record, uploadId: old.uploadId, submissionName: old.submissionName } : record;
       });
       const remaining = stagedFiles.filter((file) => !replaced.includes(file));
@@ -437,11 +432,12 @@ export const ExamSessionView: React.FC = () => {
       await saveQuestionFiles(records);
       const ids = new Set(records.map((record) => record.uploadId));
       setStagedFiles((previous) => [...previous.filter((file) => !ids.has(file.uploadId)), ...records]);
-      records.forEach((record) => startMockUpload(record.uploadId));
+      records.forEach((record) => startMockUpload(record));
     } catch {
       showToast('เตรียมไฟล์ไม่สำเร็จ', 'กรุณาลองอีกครั้ง', 'error');
     } finally {
       preparing.current = false;
+      setFileMutationPending(false);
     }
   };
 
@@ -456,17 +452,23 @@ export const ExamSessionView: React.FC = () => {
     event.target.value = '';
   };
 
-  const handleRemoveFile = (uploadId: string) => {
+  const handleRemoveFile = async (uploadId: string) => {
     const file = findCurrentAttemptPreviewFile(stagedFiles, stagingSessionKey, uploadId);
     if (!file || !canUpload || file.status === 'submitted') {
       notifyUploadLocked();
       return;
     }
+    try {
+      await deleteStagedUpload(uploadId);
+    } catch {
+      showToast('ลบไฟล์ไม่สำเร็จ', 'รายการเดิมยังอยู่ กรุณาลองอีกครั้ง', 'error');
+      return false;
+    }
     const timer = uploadTimersRef.current.get(uploadId);
     if (timer) window.clearInterval(timer);
     uploadTimersRef.current.delete(uploadId);
     setStagedFiles((previous) => previous.filter((record) => record.uploadId !== uploadId));
-    void deleteStagedUpload(uploadId);
+    return true;
   };
 
   const requestDeleteFile = (file: StagedUploadRecord, trigger: HTMLButtonElement) => {
@@ -482,13 +484,20 @@ export const ExamSessionView: React.FC = () => {
     });
   };
 
-  const confirmDeleteFile = () => {
+  const confirmDeleteFile = async () => {
     if (!deleteTarget) {
       closeDeleteDialog();
       return;
     }
-    handleRemoveFile(deleteTarget.uploadId);
-    setDeleteTargetUploadId(null);
+    if (preparing.current) return;
+    preparing.current = true;
+    setFileMutationPending(true);
+    try {
+      if (await handleRemoveFile(deleteTarget.uploadId)) closeDeleteDialog();
+    } finally {
+      preparing.current = false;
+      setFileMutationPending(false);
+    }
   };
 
   const getRenameValidationError = (value: string, target: StagedUploadRecord) => {
@@ -526,9 +535,9 @@ export const ExamSessionView: React.FC = () => {
     setRenameError(null);
   };
 
-  const handleRenameFile = (event: React.FormEvent) => {
+  const handleRenameFile = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!renameTarget) return;
+    if (!renameTarget || preparing.current) return;
     if (!canUpload || renameTarget.status === 'submitted') {
       closeRenameDialog();
       notifyUploadLocked();
@@ -542,7 +551,18 @@ export const ExamSessionView: React.FC = () => {
     }
 
     const nextName = `${renameValue.trim()}${renameTarget.extension}`;
-    updateStagedFile(renameTarget.uploadId, { submissionName: nextName });
+    preparing.current = true;
+    setFileMutationPending(true);
+    try {
+      const updated = await patchStagedUpload(stagingSessionKey, renameTarget.uploadId, { submissionName: nextName });
+      setStagedFiles((previous) => previous.map((record) => record.uploadId === updated.uploadId ? updated : record));
+    } catch {
+      showToast('บันทึกชื่อไฟล์ไม่สำเร็จ', 'กรุณาลองอีกครั้ง', 'error');
+      return;
+    } finally {
+      preparing.current = false;
+      setFileMutationPending(false);
+    }
     showToast(
       isThai ? 'อัปเดตชื่อไฟล์แล้ว' : 'Filename Updated',
       'อัปเดตชื่อไฟล์สำเร็จ',
@@ -574,21 +594,14 @@ export const ExamSessionView: React.FC = () => {
   };
 
   const markFilesSubmitted = (files: StagedUploadRecord[]) => {
-    const submittedIds = new Set(files.map((file) => file.uploadId));
-    setStagedFiles((previous) =>
-      previous.map((file) => {
-        if (!submittedIds.has(file.uploadId)) return file;
-        const updated: StagedUploadRecord = {
-          ...file,
-          status: 'submitted',
-          progress: 100,
-          lastUpdated: new Date().toISOString(),
-          errorReason: undefined,
-        };
-        void saveStagedUpload(updated);
-        return updated;
-      })
-    );
+    const updated = files.map((file): StagedUploadRecord => ({
+      ...file, status: 'submitted', progress: 100, lastUpdated: new Date().toISOString(), errorReason: undefined,
+    }));
+    void saveQuestionFiles(updated).then(() => {
+      const records = new Map(updated.map((file) => [file.uploadId, file]));
+      setStagedFiles((previous) => previous.map((file) => records.get(file.uploadId) || file));
+    }).catch(() => showToast('บันทึกสถานะไฟล์ชั่วคราวไม่สำเร็จ',
+      'ตรวจสอบรายการส่งก่อนส่งซ้ำ ประวัติการส่งและไฟล์ชั่วคราวจัดเก็บแยกกัน', 'warning'));
   };
 
   const isIntegrityValid = (file: StagedUploadRecord) => {
@@ -610,6 +623,7 @@ export const ExamSessionView: React.FC = () => {
       return;
     }
 
+    if (preparing.current) return;
     const readyFiles = currentAttemptFiles.filter((file) => file.status === 'ready');
     const requiredCount = activeExam.fileRequirements.requiredFileCount || 1;
     const hasBlockingFiles = currentAttemptFiles.some(
@@ -675,7 +689,7 @@ export const ExamSessionView: React.FC = () => {
   );
   const hasBlockingFiles = hasBlockingStagedFiles;
   const canFinishExam =
-    canUpload && readyFiles.length >= requiredFileCount && !hasBlockingFiles;
+    canUpload && !fileMutationPending && readyFiles.length >= requiredFileCount && !hasBlockingFiles;
 
   const getStagedStatusLabel = (status: StagedUploadStatus) => {
     switch (status) {
@@ -729,6 +743,10 @@ export const ExamSessionView: React.FC = () => {
       }))
     );
 
+    if (!accepted) {
+      setTimeoutStatus('idle');
+      return;
+    }
     if (accepted) {
       setPreviewUploadId(null);
       setAttemptReceipt({ submittedAt: new Date().toISOString(), files: filesToSubmit });
@@ -756,7 +774,7 @@ export const ExamSessionView: React.FC = () => {
   }, [isTimeExpired, sessionStep, stagingLoaded]);
 
   useEffect(() => {
-    if (timeoutStatus !== 'processing') return;
+    if (timeoutStatus !== 'processing' || fileMutationPending) return;
     const uploadingFiles = currentAttemptFiles.filter((file) => file.status === 'uploading');
 
     if (uploadingFiles.length === 0) {
@@ -768,26 +786,20 @@ export const ExamSessionView: React.FC = () => {
 
     if (!graceTimerRef.current) {
       graceTimerRef.current = window.setTimeout(() => {
-        setStagedFiles((previous) =>
-          previous.map((file) => {
-            if (file.status !== 'uploading') return file;
-            const timer = uploadTimersRef.current.get(file.uploadId);
-            if (timer) window.clearInterval(timer);
-            uploadTimersRef.current.delete(file.uploadId);
-            const failed: StagedUploadRecord = {
-              ...file,
-              status: 'failed',
-              errorReason: 'Upload did not finish within the 10-second timeout grace period.',
-              lastUpdated: new Date().toISOString(),
-            };
-            void saveStagedUpload(failed);
-            return failed;
-          })
-        );
+        for (const file of latestFiles.current.filter((record) => record.status === 'uploading')) {
+          const timer = uploadTimersRef.current.get(file.uploadId);
+          if (timer) window.clearInterval(timer);
+          uploadTimersRef.current.delete(file.uploadId);
+          void updateStagedFile(file.uploadId, {
+            status: 'failed',
+            errorReason: 'Upload did not finish within the 10-second timeout grace period.',
+            lastUpdated: new Date().toISOString(),
+          });
+        }
         graceTimerRef.current = null;
       }, 10_000);
     }
-  }, [timeoutStatus, stagedFiles, stagingSessionKey]);
+  }, [timeoutStatus, stagedFiles, stagingSessionKey, fileMutationPending]);
 
   useEffect(() => () => {
     if (graceTimerRef.current) window.clearTimeout(graceTimerRef.current);
@@ -1424,6 +1436,7 @@ export const ExamSessionView: React.FC = () => {
 
       <Modal
         isOpen={!!renameTarget}
+        busy={fileMutationPending}
         onClose={closeRenameDialog}
         title={isThai ? 'เปลี่ยนชื่อไฟล์' : 'Rename File'}
         maxWidth="640"
@@ -1431,6 +1444,7 @@ export const ExamSessionView: React.FC = () => {
           <>
             <button
               type="button"
+              disabled={fileMutationPending}
               onClick={closeRenameDialog}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
             >
@@ -1439,7 +1453,7 @@ export const ExamSessionView: React.FC = () => {
             <button
               type="submit"
               form="rename-file-form"
-              disabled={!!renameError || !renameTarget || !canUpload || renameTarget.status === 'submitted'}
+              disabled={fileMutationPending || !!renameError || !renameTarget || !canUpload || renameTarget.status === 'submitted'}
               className="px-5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-md transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isThai ? 'บันทึกชื่อไฟล์' : 'Save filename'}
@@ -1455,6 +1469,7 @@ export const ExamSessionView: React.FC = () => {
             <div className="flex rounded-xl border border-gray-300 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500">
               <input
                 id="rename-file-input"
+                disabled={fileMutationPending}
                 type="text"
                 value={renameValue}
                 onChange={(event) => {
@@ -1462,7 +1477,7 @@ export const ExamSessionView: React.FC = () => {
                   setRenameValue(nextValue);
                   setRenameError(renameTarget ? getRenameValidationError(nextValue, renameTarget) : null);
                 }}
-                autoFocus
+                data-initial-focus
                 aria-invalid={!!renameError}
                 aria-describedby="rename-file-feedback rename-file-rules"
                 className="min-w-0 flex-1 px-3 py-2.5 text-sm font-mono outline-none"
@@ -1503,14 +1518,15 @@ export const ExamSessionView: React.FC = () => {
 
       <Modal
         isOpen={Boolean(deleteTarget)}
+        busy={fileMutationPending}
         onClose={closeDeleteDialog}
         title="ยืนยันการลบไฟล์"
         footer={
           <>
-            <button type="button" autoFocus onClick={closeDeleteDialog} className="rounded-xl px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+            <button type="button" data-initial-focus disabled={fileMutationPending} onClick={closeDeleteDialog} className="rounded-xl px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
               ยกเลิก
             </button>
-            <button type="button" onClick={confirmDeleteFile} className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600">
+            <button type="button" disabled={fileMutationPending} onClick={confirmDeleteFile} className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600">
               ลบไฟล์
             </button>
           </>
@@ -1532,7 +1548,7 @@ export const ExamSessionView: React.FC = () => {
         title="ยืนยันการแทนที่ไฟล์"
         footer={
           <>
-            <button type="button" autoFocus onClick={() => setReplacement(null)} className="rounded-xl px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+            <button type="button" data-initial-focus onClick={() => setReplacement(null)} className="rounded-xl px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-blue-600">
               ยกเลิก
             </button>
             <button type="button" onClick={() => {

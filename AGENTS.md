@@ -84,7 +84,7 @@ Prefer simple and maintainable domain structures over unnecessary hierarchy.
 
 Use:
 
-* `npm install` — install locked dependencies
+* `npm ci` — reproduce locked dependencies
 * `npm run dev` — start Vite on port 3000 and expose it on the LAN
 * `npm run lint` — run TypeScript validation with `tsc --noEmit`
 * `npm run test:auth` — test university-email parsing, mock role resolution, face-enrollment gates, and auth migration
@@ -1046,6 +1046,7 @@ Preferred new representation:
 type SectionCohort = {
   majorId: string;
   admissionYear: number;
+  classGroupIds?: string[];
 };
 ```
 
@@ -1195,7 +1196,7 @@ A Physical Room may be opened as an Exam Room at most once. Inactive Physical Ro
 
 ## Room-Code Generation
 
-For newly created Physical Rooms, Admin enters only a suffix and the system generates the full code from the selected Floor:
+Historical room catalog services normalize suffixes and generate codes as follows. The fixed Floor 4 Admin UI exposes no room creation or rename action.
 
 ```text
 ชั้น 4 + 08  → B4-08
@@ -1212,7 +1213,7 @@ Do not duplicate prefix/suffix concatenation inside components.
 
 Normalize suffixes by trimming whitespace, removing internal whitespace, and converting English letters to uppercase. New suffixes support English letters, numbers, and hyphens. Generated room codes must be unique within one Floor; the corresponding suffix on a different Floor is valid because it produces a different full code.
 
-Preserve legacy full codes such as `LAB 301` without rewriting them when Admin only changes status. A legacy code may be converted to the generated format only when Admin deliberately enters a new suffix. Stable IDs must not change when a room code changes.
+Preserve legacy full codes such as `LAB 301` without rewriting them when status changes. Generic helpers remain available to migrations and service tests. Stable IDs must not change when a room code changes.
 
 ---
 
@@ -1861,3 +1862,15 @@ Room and device infrastructure:
 New Physical Room codes are generated from Floor + suffix, while legacy full codes remain readable. The `ห้องสอบ` tab lists all Physical Rooms directly beneath its filters without Floor overview cards or a selected-Floor panel.
 
 The system should remain simple enough for an exam submission application while preserving valid academic relationships and existing Student, Teacher, and Admin flows.
+
+## Canonical contracts และวิธีตรวจสอบ
+
+Course และ Section ใน src/types.ts เป็น runtime model ส่วน CourseInput และ SectionInput เป็น write contracts Exam ใหม่ต้องมี sectionId ที่ resolve ได้กับ Course ข้อมูลเก่าที่ไม่มี sectionId ใช้ migration เมื่อระบุ Section ได้เพียงหนึ่งรายการ เก็บ missing/ambiguous เมื่อระบุไม่ได้
+
+เวลาส่งของนักศึกษาใช้เวลาตามตาราง บวก global adjustment และ individual adjustment ของนักศึกษาคนนั้น การเปิดรับเพิ่มใช้ Latest Valid Grant Wins ระหว่าง grant ทั้งห้องกับรายบุคคล เทียบเฉพาะ grant ที่ยังไม่หมดอายุและไม่ถูกถอนกับ scheduled deadline การเปิดรับเพิ่มไม่ขยายตารางสอบหรือสร้าง attempt ใหม่โดยอัตโนมัติ Audit มี provenance และเก็บ legacy evidence การบันทึกขนาดไฟล์ให้สถานะ unverified จนกว่าจะมีหลักฐาน digest
+
+ใช้หนึ่งแท็บสำหรับแก้ข้อมูล AppContext บันทึกการเปลี่ยนแปลงด้วย redo journal และตรวจ stale state ข้อมูลผิดรูปแบบระงับการ hydrate และเก็บต้นฉบับ การรีเซ็ตในแผงจำลองเก็บข้อมูลสอบ ไฟล์ draft และ attempt ไว้ IndexedDB ใช้ transaction completion เป็นเกณฑ์ยืนยันการเขียน การบันทึก metadata กับ blob เป็นคนละ transaction
+
+รัน `npm run test:e2e` ที่ dedicated Chromium origin (retries 0) พร้อม `npm run test:persistence`, `npm run check:persistence`, `npm run test:exam-commands`, `npm run test:audit` และ domain scripts ตาม package.json ใช้ `npx playwright install chromium` เมื่อยังไม่มี browser สำหรับ Playwright
+
+Upload, preview และ storage เก็บหรือแสดงไฟล์เป็นข้อมูลเท่านั้น ห้าม execute ไฟล์ที่อัปโหลด Code Judge ในอนาคตต้องใช้ isolated sandbox แยกจาก web application และ object storage

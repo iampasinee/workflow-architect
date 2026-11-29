@@ -1,10 +1,6 @@
-import type { Room, SeatBinding } from '../types';
+import type { ExamLayout, Room, SeatBinding } from '../types';
 
-export interface ExamLayout {
-  firstRow: number;
-  rows: number;
-  columns: number;
-}
+export type { ExamLayout } from '../types';
 
 export const fullLayout = (room: Room): ExamLayout => ({ firstRow: 1, rows: room.rows, columns: room.columns });
 

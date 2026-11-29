@@ -88,7 +88,10 @@ export const CourseExamSessionManager: React.FC = () => {
 
   const confirmDeleteDraft = () => {
     if (!draftToDelete) return;
-    removeExamDraft(draftToDelete.id);
+    try { removeExamDraft(draftToDelete.id); } catch {
+      showToast('ลบร่างไม่สำเร็จ', 'กรุณาตรวจสอบพื้นที่จัดเก็บ', 'error');
+      return;
+    }
     setDraftToDelete(null);
     refreshDrafts();
     showToast('ลบร่างแล้ว', 'ร่างการสอบที่เลือกถูกลบโดยไม่กระทบการสอบที่สร้างแล้ว', 'success');

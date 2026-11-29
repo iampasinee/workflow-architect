@@ -52,8 +52,8 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
     else setError(result.error || 'นำเข้าไม่สำเร็จ');
   }
 
-  return <Modal isOpen onClose={onClose} title="นำเข้านักศึกษาใหม่" maxWidth="4xl" footer={<>
-    <button type="button" onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">ยกเลิก</button>
+  return <Modal isOpen busy={busy} onClose={onClose} title="นำเข้านักศึกษาใหม่" maxWidth="4xl" footer={<>
+    <button type="button" disabled={busy} onClick={onClose} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">ยกเลิก</button>
     <button type="button" disabled={!ready} onClick={confirm} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40">
       {preview.rows.length ? `ยืนยันเพิ่มนักศึกษา ${preview.rows.length} คน` : 'ยืนยันเพิ่มนักศึกษา'}
     </button>

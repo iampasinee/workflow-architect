@@ -26,7 +26,8 @@ import {
   moveStudentBetweenSections as moveStudentEnrollment, saveCourse, saveSection, sectionDeleteError, sectionReassignmentError,
   snapshotAffectedExamRosters, studentMatchesExamSection, studentMatchesSection, validateCourseInput, validateSectionInput,
 } from '../services/courseState';
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import { openPersistence, readCollection } from '../services/browserPersistence';
+import React, { createContext, useContext, useState, useLayoutEffect, useMemo, ReactNode } from 'react';
 import {
   Role,
   AppLanguage,
@@ -49,7 +50,7 @@ import { getTranslation } from '../i18n/translations';
 import { availableExamSeats, validLayout } from '../services/examLayout';
 import { findExamRoomConflict, wizardExamName } from '../services/examWizard';
 import { canAdjustExamTime, canEditExamSeats, canEditExamSetup, canReopenExamSubmissions, getEffectiveExamStatus } from '../services/examStatus';
-import { getEffectiveNow } from '../services/demoTime';
+import { getEffectiveNow, setDemoTimePreset } from '../services/demoTime';
 import { canSubmitStudentAttempt, createFreshStudentExamAttemptId, demoSubmissionStorageKey, isDemoSubmissionRetry, recordStudentSubmission } from '../services/studentDemoRetry';
 import { useExamClock } from '../utils/useExamClock';
 import { getAdminRouteFromHash } from '../utils/adminRoutes';
@@ -223,7 +224,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const setLanguage = (_lang: AppLanguage) => {
     setLanguageState('th');
-    localStorage.setItem('securelab_language', 'th');
   };
 
   const toggleLanguage = () => {
@@ -234,16 +234,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return getTranslation(key, language, fallback);
   };
 
-  const safeParse = <T,>(key: string, fallback: T): T => {
-    try {
-      const saved = localStorage.getItem(key);
-      if (!saved) return fallback;
-      return JSON.parse(saved);
-    } catch (err) {
-      console.warn(`Error reading localStorage for ${key}:`, err);
-      return fallback;
-    }
-  };
+  const [persistence] = useState(() => openPersistence(localStorage));
+  const safeParse = <T,>(key: string, fallback: T) => readCollection(localStorage, key, fallback);
 
   // Load initial from localStorage if available
   // Authentication is session-only. Always begin at the login landing page
@@ -272,7 +264,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         ...storedStudents,
         ...academicSamples.filter((student) => !existingIds.has(student.id)),
       ];
-      localStorage.setItem(seedMigrationKey, 'complete');
     }
 
     return migrateAcademicStudents(mergedStudents, storedAcademicState, legacyAcademicSnapshot);
@@ -334,13 +325,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const updateSecurityRules = (rules: Partial<CheatDetectionRules>) => {
     setSecurityRules((prev) => {
       const updated = { ...prev, ...rules };
-      localStorage.setItem('securelab_security_rules', JSON.stringify(updated));
       return updated;
     });
   };
 
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => normalizeAuditCollection(safeParse<unknown>('securelab_audit_log', [])));
-  useEffect(() => { localStorage.setItem('securelab_audit_log', JSON.stringify(auditLogs)); }, [auditLogs]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [activeViolationAlert, setActiveViolationAlert] = useState<Violation | null>(null);
 
@@ -382,60 +371,29 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   }, [role, students, courses, currentStudent?.id, storedExamSessions, examNow]);
   const studentDirectory = role === 'teacher' ? students : visibleStudents;
 
-  // Sync to localStorage
-  useEffect(() => {
-    localStorage.setItem('securelab_academic_state', JSON.stringify(academicState));
-    localStorage.setItem('securelab_academic_schema_version', '5');
-  }, [academicState]);
-  useEffect(() => {
-    localStorage.removeItem('securelab_role');
-    localStorage.setItem('securelab_language', 'th');
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_students', JSON.stringify(students.map(withoutStudentYear)));
-  }, [students]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_teachers', JSON.stringify(teachers));
-  }, [teachers]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_admins', JSON.stringify(admins));
-  }, [admins]);
-
-  useEffect(() => {
-    localStorage.setItem(mockAuthStorageKey, JSON.stringify(mockAuthUsers));
-  }, [mockAuthUsers]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_room_state', JSON.stringify(roomState));
-  }, [roomState]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_courses', JSON.stringify(storedCourses));
-    localStorage.setItem('securelab_cs301_teacher_demo_v1', 'complete');
-  }, [storedCourses]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_exams', JSON.stringify(storedExamSessions));
-  }, [storedExamSessions]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_seat_assignments', JSON.stringify(seatAssignments));
-  }, [seatAssignments]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_submissions', JSON.stringify(submissions));
-  }, [submissions]);
-
-  useEffect(() => {
-    localStorage.setItem(demoSubmissionStorageKey, JSON.stringify(demoSubmissionAttempts));
-  }, [demoSubmissionAttempts]);
-
-  useEffect(() => {
-    localStorage.setItem('securelab_violations', JSON.stringify(violations));
-  }, [violations]);
+  useLayoutEffect(() => {
+    persistence.commit({
+      securelab_academic_state: JSON.stringify(academicState),
+      securelab_academic_schema_version: '5',
+      securelab_academic_mock_students_v1: 'complete',
+      securelab_cs301_teacher_demo_v1: 'complete',
+      securelab_language: 'th',
+      securelab_students: JSON.stringify(students.map(withoutStudentYear)),
+      securelab_teachers: JSON.stringify(teachers),
+      securelab_admins: JSON.stringify(admins),
+      [mockAuthStorageKey]: JSON.stringify(mockAuthUsers),
+      securelab_room_state: JSON.stringify(roomState),
+      securelab_courses: JSON.stringify(storedCourses),
+      securelab_exams: JSON.stringify(storedExamSessions),
+      securelab_seat_assignments: JSON.stringify(seatAssignments),
+      securelab_submissions: JSON.stringify(submissions),
+      [demoSubmissionStorageKey]: JSON.stringify(demoSubmissionAttempts),
+      securelab_violations: JSON.stringify(violations),
+      securelab_security_rules: JSON.stringify(securityRules),
+      securelab_audit_log: JSON.stringify(auditLogs),
+    });
+  }, [persistence, academicState, students, teachers, admins, mockAuthUsers, roomState, storedCourses,
+    storedExamSessions, seatAssignments, submissions, demoSubmissionAttempts, violations, securityRules, auditLogs]);
 
   // Toast Helpers
   const showToast = (title: string, message?: string, type: ToastMessage['type'] = 'info') => {
@@ -869,7 +827,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   // Exam Sessions
-  const recordSeatChanges = (exam: ExamSession, previous: SeatAssignment[], next: SeatAssignment[], reason: string, oldRoomId = exam.roomId) => {
+  const seatChangeEvents = (exam: ExamSession, previous: SeatAssignment[], next: SeatAssignment[], reason: string, oldRoomId = exam.roomId) => {
     const room = rooms.find((item) => item.id === exam.roomId);
     const oldRoom = rooms.find((item) => item.id === oldRoomId);
     const describe = (source: Room | undefined, seat?: SeatAssignment) => {
@@ -896,6 +854,11 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         details: describe(oldRoom, from) + ' → ' + describe(room, to) + ' · ' + reason,
       });
     }
+    return logs;
+  };
+
+  const recordSeatChanges = (...args: Parameters<typeof seatChangeEvents>) => {
+    const logs = seatChangeEvents(...args);
     if (logs.length) setAuditLogs((current) => [...logs, ...current]);
   };
 
@@ -934,8 +897,22 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       showToast('บันทึกไม่ได้', 'กรุณาตรวจรายชื่อ ผังห้อง และจำนวนเครื่องพร้อมใช้งาน', 'error');
       return false;
     }
-    recordSeatChanges(exam, previous, assigned, 'จัดตามรายชื่อผู้เข้าสอบ', existing?.roomId);
-    setSeatAssignments((current) => [...current.filter((seat) => seat.examId !== exam.id), ...assigned]);
+    const seats = [...seatAssignments.filter((seat) => seat.examId !== exam.id), ...assigned];
+    const events = [...seatChangeEvents(exam, previous, assigned, 'จัดตามรายชื่อผู้เข้าสอบ', existing?.roomId), ...auditLogs];
+    const exams = existing ? storedExamSessions.map((item) => item.id === exam.id ? exam : item) : [exam, ...storedExamSessions];
+    try {
+      persistence.commit({
+        securelab_exams: JSON.stringify(exams),
+        securelab_seat_assignments: JSON.stringify(seats),
+        securelab_audit_log: JSON.stringify(events),
+      });
+    } catch {
+      showToast('ยังยืนยันการบันทึกไม่ได้', 'กรุณาโหลดหน้าใหม่และตรวจรายการสอบก่อนลองอีกครั้ง', 'error');
+      return false;
+    }
+    setSeatAssignments(seats);
+    setAuditLogs(events);
+    setExamSessions(exams);
     return true;
   };
 
@@ -954,7 +931,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (role !== 'teacher' || !currentTeacher || !section || !teacherCanManageSection(section, currentTeacher.id)) return false;
     const created: ExamSession = { ...newExam, sectionResolution: undefined, sectionId: sectionIdOf(newExam.courseId, section), sectionNo: section.sectionNo, id };
     if (!saveExamSeats(created)) return false;
-    setExamSessions(prev => [created, ...prev]);
     showToast('สร้างรอบการสอบแล้ว', `กำหนดสอบวันที่ ${created.examDate} เวลา ${created.startTime}`, 'success');
     return true;
   };
@@ -979,7 +955,6 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     if (role !== 'teacher' || !currentTeacher || !teacherCanManageSection(section, currentTeacher.id)) return false;
     updates = { ...updates, id: existing.id, status: existing.status, sectionResolution: undefined, sectionId: sectionIdOf(course.id, section), sectionNo: section.sectionNo };
     if (!saveExamSeats({ ...existing, ...updates }, existing)) return false;
-    setExamSessions(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
     showToast('อัปเดตรอบการสอบแล้ว', 'บันทึกการเปลี่ยนแปลงเรียบร้อยแล้ว', 'success');
     return true;
   };
@@ -1228,11 +1203,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       submittedAt,
     };
 
-    if (isDemoSubmissionRetry(hasFinalSubmission, hasActiveReopening)) {
-      setDemoSubmissionAttempts((previous) => recordStudentSubmission(submissions, previous, newSub, true).demoAttempts);
-    } else {
-      setSubmissions((previous) => recordStudentSubmission(previous, demoSubmissionAttempts, newSub, false).canonical);
+    const demo = isDemoSubmissionRetry(hasFinalSubmission, hasActiveReopening);
+    const next = recordStudentSubmission(submissions, demoSubmissionAttempts, newSub, demo);
+    try {
+      persistence.commit(demo
+        ? { [demoSubmissionStorageKey]: JSON.stringify(next.demoAttempts) }
+        : { securelab_submissions: JSON.stringify(next.canonical) });
+    } catch {
+      showToast('ยังยืนยันการส่งไม่ได้', 'กรุณาโหลดหน้าใหม่และตรวจสอบประวัติการส่งก่อนลองอีกครั้ง', 'error');
+      return false;
     }
+    if (demo) setDemoSubmissionAttempts(next.demoAttempts);
+    else setSubmissions(next.canonical);
 
     if (anyDamaged) {
       showToast('ตรวจสอบความสมบูรณ์ไม่ผ่าน', 'มีไฟล์ว่างหรือเสียหาย กรุณาอัปโหลดใหม่', 'error');
@@ -1291,31 +1273,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   };
 
   const resetToMockDefaults = () => {
-    localStorage.clear();
-    const academicDefaults = createInitialAcademicState();
-    const migratedStudents = migrateAcademicStudents(initialStudents, academicDefaults);
-    setAcademicState(academicDefaults);
-    setStudents(migratedStudents);
-    const migratedTeachers = migrateAcademicTeachers(initialTeachers, academicDefaults);
-    setTeachers(migratedTeachers);
-    setAdmins(initialAdmins);
-    setMockAuthUsers(initialMockAuthUsers.map((user) => ({ ...user })));
-    setRoomState(initializeFixedRooms(migrateRoomState(null, initialRooms)));
-    setCourses(migrateCourses(initialCourses, academicDefaults));
-    setExamSessions(migrateExamSections(initialExamSessions, migrateCourses(initialCourses, academicDefaults)));
-    setSeatAssignments(initialSeatAssignments);
-    setSubmissions(initialSubmissions);
-    setDemoSubmissionAttempts([]);
-    setViolations(initialViolations);
-    setSecurityRules(defaultSecurityRules);
-    setAuditLogs([]);
-    setCurrentStudent(migratedStudents[1] || null);
-    setCurrentTeacher(migratedTeachers[0]);
-    setCurrentAdmin(initialAdmins[0]);
-    setCurrentExamId('exam_0001');
-    setStudentExamAttemptId(createFreshStudentExamAttemptId());
-    setActiveStudentStep('ST1');
-    showToast('รีเซ็ตข้อมูลแล้ว', 'คืนค่าข้อมูลทั้งหมดเป็นข้อมูลเริ่มต้นเรียบร้อยแล้ว', 'info');
+    // Changing the simulated clock during an exam can trigger autosubmission.
+    if (role !== 'student' || !['ST4', 'ST5', 'ST6', 'ST7'].includes(activeStudentStep)) {
+      setDemoTimePreset('real');
+    }
+    setLanguageState('th');
+    setToasts([]);
+    showToast('รีเซ็ตการแสดงผลแล้ว', 'เก็บรอบสอบ ไฟล์คำตอบ และประวัติทั้งหมดไว้แล้ว', 'info');
   };
 
   return (

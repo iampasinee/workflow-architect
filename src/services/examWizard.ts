@@ -435,17 +435,22 @@ export const examWizardToSession = (
 
 const storageOrUndefined = (storage?: Pick<Storage, 'getItem' | 'setItem'>) => storage || (typeof localStorage === 'undefined' ? undefined : localStorage);
 
+function readDraftRecords(target: Pick<Storage, 'getItem'>): ExamDraftRecord[] {
+  const raw = target.getItem(examDraftStorageKey);
+  if (raw === null) return [];
+  const rows: unknown = JSON.parse(raw);
+  if (!Array.isArray(rows) || rows.some((row) => !row || typeof row.id !== 'string' ||
+    typeof row.teacherId !== 'string' || typeof row.updatedAt !== 'string' || !row.state ||
+    typeof row.state !== 'object')) throw new Error('ตรวจสอบข้อมูลร่างการสอบไม่ได้');
+  return rows;
+}
+
 export const loadExamDrafts = (
   teacherId: string,
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
 ): ExamDraftRecord[] => {
-  try {
-    const value = storageOrUndefined(storage)?.getItem(examDraftStorageKey);
-    const records = value ? JSON.parse(value) : [];
-    return Array.isArray(records) ? records.filter((record) => record.teacherId === teacherId) : [];
-  } catch {
-    return [];
-  }
+  const target = storageOrUndefined(storage);
+  return target ? readDraftRecords(target).filter((record) => record.teacherId === teacherId) : [];
 };
 
 export const persistExamDraft = (
@@ -453,15 +458,8 @@ export const persistExamDraft = (
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
 ) => {
   const target = storageOrUndefined(storage);
-  if (!target) return;
-  let records: ExamDraftRecord[] = [];
-  try {
-    const value = target.getItem(examDraftStorageKey);
-    records = value ? JSON.parse(value) : [];
-    if (!Array.isArray(records)) records = [];
-  } catch {
-    records = [];
-  }
+  if (!target) throw new Error('พื้นที่จัดเก็บไม่พร้อมใช้งาน');
+  const records = readDraftRecords(target);
   target.setItem(examDraftStorageKey, JSON.stringify([...records.filter((record) => record.id !== draft.id), draft]));
 };
 
@@ -470,13 +468,7 @@ export const removeExamDraft = (
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
 ) => {
   const target = storageOrUndefined(storage);
-  if (!target) return;
-  let records: ExamDraftRecord[] = [];
-  try {
-    const value = target.getItem(examDraftStorageKey);
-    records = value ? JSON.parse(value) : [];
-  } catch {
-    records = [];
-  }
+  if (!target) throw new Error('พื้นที่จัดเก็บไม่พร้อมใช้งาน');
+  const records = readDraftRecords(target);
   target.setItem(examDraftStorageKey, JSON.stringify(records.filter((record) => record.id !== draftId)));
 };

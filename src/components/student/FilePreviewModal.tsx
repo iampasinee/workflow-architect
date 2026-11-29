@@ -63,20 +63,8 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({ record, onCl
     };
   }, [record?.uploadId, record?.blob]);
 
-  // Escape closes only this preview if another dialog is open beneath it.
-  useEffect(() => {
-    if (!record) return;
-    const closeTopModal = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', closeTopModal, true);
-    return () => window.removeEventListener('keydown', closeTopModal, true);
-  }, [Boolean(record), onClose]);
-
   return <Modal isOpen={Boolean(record)} onClose={onClose} title="ตัวอย่างไฟล์" maxWidth="4xl" footer={
-    <button type="button" autoFocus onClick={onClose} className="min-h-9 rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">ปิด</button>
+    <button type="button" data-initial-focus onClick={onClose} className="min-h-9 rounded-xl bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">ปิด</button>
   }>
     {record && metadata && <div className="min-w-0 space-y-4">
       <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs text-blue-800">ดูตัวอย่างเพื่อการตรวจสอบเท่านั้น ไม่สามารถแก้ไขหรือเรียกใช้ไฟล์จาก SecureLab ได้</div>

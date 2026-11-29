@@ -312,6 +312,7 @@ export const AnswerFileRepository: React.FC = () => {
       {/* BULK DOWNLOAD PROGRESS MODAL */}
       <Modal
         isOpen={isBulkDownloading}
+        busy={isBulkDownloading}
         onClose={() => {}}
         title={isThai ? 'กำลังบีบอัดไฟล์คำตอบทั้งห้องสอบ' : 'Packaging Full Course Submission Archive'}
         maxWidth="md"

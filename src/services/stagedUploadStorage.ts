@@ -24,7 +24,13 @@ const openDatabase = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
 
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('กรุณาปิดแท็บอื่นที่กำลังใช้พื้นที่จัดเก็บไฟล์'));
+    };
     request.onupgradeneeded = (event) => {
+      if (blocked) { request.transaction?.abort(); return; }
       const database = request.result;
       const store = database.objectStoreNames.contains(STORE_NAME)
         ? request.transaction!.objectStore(STORE_NAME)
@@ -60,7 +66,15 @@ const openDatabase = (): Promise<IDBDatabase> =>
                 submissionName: record.submissionName || displayName || record.originalName,
               });
             });
-            counterStore.put({ sessionKey, nextSequence });
+            const existing = counterStore.get(sessionKey);
+            existing.onsuccess = () => {
+              const previous = existing.result?.nextSequence ?? 1;
+              if (!Number.isSafeInteger(previous) || previous < 1) {
+                counterStore.transaction.abort();
+                return;
+              }
+              counterStore.put({ sessionKey, nextSequence: Math.max(previous, nextSequence) });
+            };
           });
         };
       };
@@ -88,84 +102,84 @@ const openDatabase = (): Promise<IDBDatabase> =>
         migrateStagedRecords();
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-
-const runTransaction = async <T>(
-  mode: IDBTransactionMode,
-  operation: (store: IDBObjectStore, resolve: (value: T) => void, reject: (reason?: unknown) => void) => void
-): Promise<T> => {
-  const database = await openDatabase();
-  return new Promise<T>((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, mode);
-    const store = transaction.objectStore(STORE_NAME);
-    operation(store, resolve, reject);
-    transaction.oncomplete = () => database.close();
-    transaction.onerror = () => reject(transaction.error);
-  });
-};
-
-export const getStagedUploads = (sessionKey: string): Promise<StagedUploadRecord[]> =>
-  runTransaction<StagedUploadRecord[]>('readonly', (store, resolve, reject) => {
-    const request = store.index(SESSION_INDEX).getAll(sessionKey);
-    request.onsuccess = () => resolve(request.result as StagedUploadRecord[]);
-    request.onerror = () => reject(request.error);
-  });
-
-export const saveStagedUpload = (record: StagedUploadRecord): Promise<void> =>
-  runTransaction<void>('readwrite', (store, resolve, reject) => {
-    const request = store.put(record);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-
-export const deleteStagedUpload = (uploadId: string): Promise<void> =>
-  runTransaction<void>('readwrite', (store, resolve, reject) => {
-    const request = store.delete(uploadId);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-
-export const reserveUploadSequences = async (
-  sessionKey: string,
-  count: number
-): Promise<number[]> => {
-  if (count <= 0) return [];
-  const database = await openDatabase();
-  return new Promise<number[]>((resolve, reject) => {
-    const transaction = database.transaction(COUNTER_STORE_NAME, 'readwrite');
-    const store = transaction.objectStore(COUNTER_STORE_NAME);
-    const request = store.get(sessionKey);
-    let sequences: number[] = [];
-
     request.onsuccess = () => {
-      const nextSequence = Math.max(1, Number(request.result?.nextSequence) || 1);
-      sequences = Array.from({ length: count }, (_, index) => nextSequence + index);
-      store.put({ sessionKey, nextSequence: nextSequence + count });
+      const database = request.result;
+      database.onversionchange = () => database.close();
+      if (blocked) database.close();
+      else resolve(database);
     };
-    transaction.oncomplete = () => {
-      database.close();
-      resolve(sequences);
-    };
-    transaction.onerror = () => {
-      database.close();
-      reject(transaction.error);
-    };
+    request.onerror = () => reject(request.error);
   });
-};
 
-export const saveQuestionFiles = async (records: StagedUploadRecord[]): Promise<void> => {
+async function runTransaction<T>(
+  storeName: string,
+  mode: IDBTransactionMode,
+  operation: (store: IDBObjectStore, result: (value: T) => void) => void,
+): Promise<T> {
   const database = await openDatabase();
   try {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction(STORE_NAME, 'readwrite');
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-      const store = transaction.objectStore(STORE_NAME);
-      records.forEach((record) => store.put(record));
+    return await new Promise<T>((resolve, reject) => {
+      const transaction = database.transaction(storeName, mode);
+      let result: T;
+      transaction.oncomplete = () => resolve(result);
+      transaction.onabort = () => reject(transaction.error || new Error('ยกเลิกการบันทึกไฟล์'));
+      try {
+        operation(transaction.objectStore(storeName), (value) => { result = value; });
+      } catch (error) {
+        transaction.abort();
+        reject(error);
+      }
     });
   } finally {
     database.close();
   }
+}
+
+export const getStagedUploads = (sessionKey: string) =>
+  runTransaction<StagedUploadRecord[]>(STORE_NAME, 'readonly', (store, result) => {
+    const request = store.index(SESSION_INDEX).getAll(sessionKey);
+    request.onsuccess = () => result(request.result);
+  });
+
+export const saveQuestionFiles = (records: StagedUploadRecord[]) =>
+  runTransaction<void>(STORE_NAME, 'readwrite', (store) => {
+    for (const record of records) store.put(record);
+  });
+
+export const saveStagedUpload = (record: StagedUploadRecord) => saveQuestionFiles([record]);
+
+export const deleteStagedUpload = (uploadId: string) =>
+  runTransaction<void>(STORE_NAME, 'readwrite', (store) => { store.delete(uploadId); });
+
+export const patchStagedUpload = (sessionKey: string, uploadId: string, updates: Partial<Pick<StagedUploadRecord,
+  'submissionName' | 'status' | 'progress' | 'lastUpdated' | 'errorReason'>>) =>
+  runTransaction<StagedUploadRecord>(STORE_NAME, 'readwrite', (store, result) => {
+    const request = store.get(uploadId);
+    request.onsuccess = () => {
+      const record: StagedUploadRecord | undefined = request.result;
+      if (!record || record.sessionKey !== sessionKey || record.status === 'submitted') {
+        store.transaction.abort();
+        return;
+      }
+      const updated = { ...record, ...updates };
+      store.put(updated);
+      result(updated);
+    };
+  });
+
+export const reserveUploadSequences = (sessionKey: string, count: number): Promise<number[]> => {
+  if (!Number.isSafeInteger(count) || count < 0) return Promise.reject(new Error('จำนวนไฟล์ไม่ถูกต้อง'));
+  if (!count) return Promise.resolve([]);
+  return runTransaction<number[]>(COUNTER_STORE_NAME, 'readwrite', (store, result) => {
+    const request = store.get(sessionKey);
+    request.onsuccess = () => {
+      const next = request.result === undefined ? 1 : request.result.nextSequence;
+      if (!Number.isSafeInteger(next) || next < 1 || !Number.isSafeInteger(next + count)) {
+        store.transaction.abort();
+        return;
+      }
+      store.put({ sessionKey, nextSequence: next + count });
+      result(Array.from({ length: count }, (_, index) => next + index));
+    };
+  });
 };

@@ -276,13 +276,18 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
 
   const saveDraft = () => {
     if (!currentTeacher) return;
-    persistExamDraft({
-      id: draftId,
-      teacherId: currentTeacher.id,
-      editingExamId: editingExam?.id || initialDraft?.editingExamId,
-      updatedAt: new Date().toISOString(),
-      state,
-    });
+    try {
+      persistExamDraft({
+        id: draftId,
+        teacherId: currentTeacher.id,
+        editingExamId: editingExam?.id || initialDraft?.editingExamId,
+        updatedAt: new Date().toISOString(),
+        state,
+      });
+    } catch {
+      showToast('บันทึกร่างไม่สำเร็จ', 'กรุณาตรวจสอบพื้นที่จัดเก็บ', 'error');
+      return;
+    }
     showToast('บันทึกร่างแล้ว', 'คุณสามารถกลับมาแก้ไขและสร้างการสอบภายหลังได้', 'success');
     onSaved('draft');
   };
@@ -307,7 +312,9 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
     const payload = examWizardToSession(state, existing?.status || 'upcoming');
     const saved = editingId ? updateExamSession(editingId, payload) : createExamSession(payload);
     if (!saved) return;
-    removeExamDraft(draftId);
+    try { removeExamDraft(draftId); } catch {
+      showToast('ยังมีร่างเดิมอยู่', 'กรุณาตรวจสอบรายการสอบก่อนสร้างซ้ำ', 'warning');
+    }
     onSaved('exam');
   };
 

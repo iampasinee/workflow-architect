@@ -1,0 +1,10 @@
+# Opt in only with WP21_PROFILE=test and a separate Compose project and secrets.
+services:
+  db:
+    ports:
+      - "127.0.0.1:${WP21_TEST_DB_PORT:-15432}:5432"
+    networks:
+      - test_access
+
+networks:
+  test_access: {}

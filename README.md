@@ -2,26 +2,36 @@
 
 SecureLab เป็น frontend prototype ภาษาไทยสำหรับการจัดสอบในห้องปฏิบัติการ การจัดการผู้ใช้งาน/รายวิชา และการส่งไฟล์ข้อสอบ ใช้ React 19, TypeScript, Vite 6 และ Tailwind CSS 4 ระบบ Login, ICIT, biometric verification, exam monitoring, file transfer และ integrity checking เป็นการจำลองใน browser และยังไม่มี production backend
 
-## เริ่มใช้งาน
+## เริ่มใช้งาน Frontend แบบ standalone
 
 ติดตั้ง Node.js และ npm แล้วรัน:
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
 เปิด <http://localhost:3000> แอปเริ่มที่หน้า Login เสมอ จากนั้นเลือกบัญชีจำลองสำหรับ Student, Teacher หรือ Admin ใน PowerShell ใช้ `npm.cmd` แทน `npm` หาก execution policy ปิดกั้น `npm.ps1`
 
-ไม่ต้องใช้ API key ในการรันปัจจุบัน ห้ามใส่ secret ใน client-side environment variables หรือ commit ไฟล์ `.env` ที่มีข้อมูลจริง
+Frontend ใช้ Mock Authentication, AppContext และ browser storage เปิดใช้งานได้โดยปิด FastAPI และ PostgreSQL ของ WP21 ไม่ต้องตั้ง Backend URL หรือ API key ห้ามใส่ secret ใน client-side environment variables หรือ commit ไฟล์ `.env` ที่มีข้อมูลจริง
+
+## Backend Foundation ของ WP21
+
+WP21 เสร็จสิ้นการตรวจในสภาพแวดล้อม development/test ประกอบด้วย FastAPI, PostgreSQL, Alembic, Docker Compose, dependency lock และชุดทดสอบ Backend เป็นตัวเลือกสำหรับงาน foundation และรันได้แยกจาก Frontend ส่วนงาน Backend ถัดไปอยู่ในสถานะ **ON_HOLD** และ Frontend ยังพัฒนาได้ตามปกติ
+
+เมื่อต้องการเปิด Backend ให้เตรียม secrets และ build image ตามคู่มือ แล้วรัน `docker compose -f backend/compose.yaml up -d --no-build --wait api` จาก repository root โดย Compose จะเปิด PostgreSQL, migration service และ FastAPI ตามลำดับ `GET /health/live` ตรวจว่า API ตอบสนอง และ `GET /health/ready` ตรวจการเชื่อมต่อ PostgreSQL ค่าเริ่มต้นของ API คือ `127.0.0.1:18080` ส่วน business API ในเอกสารสถาปัตยกรรมเป็น target design [คู่มือ Backend](backend/README.md) · [ผลตรวจ WP21](SECURELAB_WP21_BACKEND_FOUNDATION_REPORT.md) · [รายงานปิดงาน WP21](SECURELAB_WP21_CLOSURE_REPORT.md)
 
 ## คำสั่งพัฒนา
 
 | คำสั่ง | การทำงาน |
 | --- | --- |
-| `npm install` | ติดตั้ง dependencies จาก lockfile |
+| `npm ci` | ติดตั้ง dependencies จาก lockfile |
 | `npm run dev` | เปิด Vite ที่ port 3000 และ LAN |
 | `npm run lint` | ตรวจ TypeScript ด้วย `tsc --noEmit` |
+| `npm run check:persistence` | ตรวจ TypeScript แบบ strict เฉพาะ browser persistence และ staged uploads |
+| `npm run test:persistence` | ทดสอบ migration, redo journal, stale writes และการจัดการ storage failure |
+| `npm run test:e2e` | รัน Chromium tests ด้วย Vite ที่ origin สำหรับทดสอบ `127.0.0.1:43121` |
+| `npm run test:e2e:headed` | เปิดหน้าต่าง Chromium ระหว่างรันทดสอบ ใช้หนึ่ง worker |
 | `npm run test:auth` | ทดสอบโดเมนอีเมล การแยกบทบาท รหัสผ่านจำลอง การลงทะเบียนใบหน้า และ auth migration |
 | `npm run test:academic` | ทดสอบ academic model, migration, Class Group, Teacher affiliation และ validation |
 | `npm run test:courses` | ทดสอบ Course/Section, teacher assignment, cohort collision และ portal eligibility |
@@ -158,7 +168,9 @@ type SectionCohort = {
 
 การสอบที่ยังไม่เริ่มอ่านรายชื่อ Section ปัจจุบัน ส่วนการสอบที่กำลังสอบหรือเสร็จสิ้นจะบันทึก `eligibleStudentIds` ก่อนการเปลี่ยนรายชื่อครั้งแรก เพื่อไม่ให้การย้ายภายหลังเปลี่ยนสิทธิ์สอบย้อนหลัง ระบบยังเป็น frontend-only และไม่ได้ให้ Teacher สร้างบัญชีนักศึกษา
 
-ข้อจำกัดของ ExamSession เดิม: การอ้างอิง Section ยังใช้ `courseId + sectionNo` หากรายวิชาเดียวกันมี Section หมายเลขซ้ำต่างภาคการศึกษาและมีการสอบอ้างอิง ระบบจะบล็อกการเพิ่ม/ย้ายรายคนใน Section เหล่านั้น เพื่อเลี่ยงการตรึงรายชื่อสอบผิดรอบจนกว่าจะมี Section ID ใน ExamSession
+`ExamSession.sectionId` เป็น canonical reference ไปยัง Section ภายใน Course ที่ระบุด้วย `courseId` การสร้างการสอบต้องใช้ ID ที่ resolve ได้ และ `sectionNo` ใช้สำหรับแสดงผลและรองรับข้อมูลเก่า เมื่อมี `sectionId` แล้ว resolver จะใช้ ID เท่านั้น แม้หมายเลขตอนเรียนจะซ้ำกันในต่างภาคการศึกษา
+
+สำหรับการสอบเก่าที่ไม่มี `sectionId` ระบบทำ forward migration จาก `courseId + sectionNo` เฉพาะเมื่อพบ Section เดียวใน Course นั้น หากไม่พบหรือพบหลายรายการจะเก็บ `sectionResolution` เป็น `missing` หรือ `ambiguous` การใช้สิทธิ์ตาม Section ต้อง resolve สำเร็จ และ guard ที่ปกป้องประวัติยังตรวจการอ้างอิงเดิมก่อนอนุญาตให้แก้ความสัมพันธ์
 
 ## การจัดการสอบของอาจารย์
 
@@ -202,7 +214,7 @@ type SectionCohort = {
 
 หน้า Student Exam File Submission ใช้ layout สองคอลัมน์บน desktop: กติกาด้านซ้าย และ Drop Zone ตามด้วยไฟล์ที่เตรียมส่งด้านขวา ต่ำกว่า 1024px จะเรียงแนวตั้ง
 
-ไฟล์ที่เลือกถูกเก็บใน IndexedDB ทันที แต่ละไฟล์มี `uploadId` และ `uploadSequence` คงที่ ชื่อส่งเริ่มต้นคือ:
+ไฟล์ที่เลือกถูกเตรียมส่งใน IndexedDB โดยยืนยันการบันทึกเมื่อ transaction เสร็จ แต่ละไฟล์มี `uploadId` และ `uploadSequence` คงที่ ชื่อส่งเริ่มต้นดังนี้
 
 ```text
 {studentId}_{firstName}_{lastName}_{questionNumber}.{extension}
@@ -233,13 +245,19 @@ Future Code Judge         → EXECUTE ONLY INSIDE AN ISOLATED SANDBOX
 
 บริการจัดเก็บข้อมูลในอนาคต ไม่ว่าจะเป็น Backend API, PostgreSQL, MinIO/Object Storage, Central Server หรือ Local Exam Server มีหน้าที่รับ ตรวจสอบ จัดเก็บ เรียกคืน ทำ hash และอนุญาตการเข้าถึงไฟล์ **ห้ามเรียกใช้ไฟล์อัปโหลดโดยตรง** หากอนาคตต้องตรวจ/ให้คะแนนโค้ดอัตโนมัติ ต้องสร้างระบบแยกที่ตรวจนโยบายก่อน ส่งไปรันใน sandbox แบบทิ้งได้ (container หรือ VM) จำกัด CPU หน่วยความจำ เวลา และ filesystem ใช้อินพุตอ่านอย่างเดียว ปิด network เป็นค่าเริ่มต้น เก็บผลแล้วทำลาย sandbox ห้ามรันบนเว็บเซิร์ฟเวอร์ Backend Central/Local Exam Server ฐานข้อมูล หรือเครื่องจัดเก็บไฟล์ ปัจจุบันยังไม่มี code judge หรือ sandbox
 
-การส่งด้วยตนเองมี confirmation dialog เมื่อหมดเวลา ระบบส่งไฟล์พร้อมใช้โดยอัตโนมัติและให้ grace period 10 วินาทีแก่ไฟล์ที่กำลังอัปโหลด หากไม่มีไฟล์พร้อมส่งจะแสดงสถานะไม่พบไฟล์ Teachers สามารถ reopen submission ตาม flow เดิม
+การส่งด้วยตนเองมี confirmation dialog เมื่อหมดเวลา Frontend prototype ยังจำลองกฎเดิมโดยรอไฟล์ที่เริ่มอัปโหลดแล้วได้สูงสุด **10 วินาที** ก่อนส่งไฟล์ที่พร้อมโดยอัตโนมัติ หากไม่มีไฟล์พร้อมส่งจะแสดงสถานะไม่พบไฟล์ อาจารย์เปิดรับส่งใหม่ได้ตาม flow เดิม
+
+นโยบาย **BP06A** ที่อนุมัติสำหรับ target Backend กำหนดให้การส่งตามตารางได้รับ durable admission ภายใน effective scheduled deadline `D` และบันทึก bytes ครบตาม locked manifest ภายใน `C = D + 120 วินาที` ส่วนการส่งโดยอาศัย reopening grant ต้องบันทึกครบก่อน grant หมดอายุ โดยไม่มีเวลาเพิ่ม WP21 ยังไม่มี upload runtime สำหรับกฎนี้ [ข้อกำหนด BP06A](docs/architecture/18_DEADLINE_UPLOAD_COMPLETION_POLICY.md)
 
 ใน frontend demo (`FRONTEND_DEMO_MODE` ผูกกับ `DEMO_TIME_ENABLED`) นักศึกษาที่ส่งแล้วสามารถเข้าสอบเดิมและทดลองส่งใหม่ได้แม้พ้นเวลาสอบ รอบใหม่ใช้ staging key แยกเพื่อเริ่มจากไฟล์และ checklist ว่าง ผลการทดลองส่งซ้ำเก็บแยกใน `securelab_demo_submission_attempts_v1` และไม่แทน submission หลักใน `securelab_submissions` เมื่อปิด demo mode จะกลับไปใช้กฎล็อกการส่งขั้นสุดท้ายและการเปิดรับส่งใหม่โดยอาจารย์ตามเดิม พฤติกรรมนี้ใช้ทดสอบ frontend เท่านั้น ไม่ใช่การอนุญาตส่งซ้ำในระบบจริง
 
 ## Persistence และข้อจำกัด
 
-Application state เก็บใน `localStorage`; สถานะบัญชีและรหัสผ่านจำลองเก็บใน `securelab_mock_auth_users_v1`; staged blobs และ sequence counters เก็บใน IndexedDB `securelab-staged-uploads` browser storage เป็นเพียง mock persistence ไม่ใช่ production database หรือ security boundary รหัสผ่านใน browser เป็น plaintext แบบจำลอง ไม่ปลอดภัยสำหรับใช้งานจริง ระบบ production ต้องใช้ backend ตรวจสอบบัญชี จัดการ session และ hash รหัสผ่านฝั่งเซิร์ฟเวอร์ด้วย Argon2/bcrypt หรือเทียบเท่า พร้อมกระบวนการเปลี่ยน/รีเซ็ตรหัสผ่านที่ปลอดภัย
+AppContext เก็บ application state และ submission metadata ใน LocalStorage บัญชีและรหัสผ่านจำลองอยู่ใน `securelab_mock_auth_users_v1` ส่วนร่างการสอบของอาจารย์มี key แยกจากรอบสอบจริง การบันทึก domain state ใช้ redo journal `securelab_pending_commit_v1` เพื่อ replay การเขียนค้างตอนเปิดแอป และตรวจ stale state ก่อนเขียน ใช้หนึ่งแท็บสำหรับงานแก้ข้อมูล หาก hydrate ไม่สำเร็จ ระบบรายงานปัญหาโดยเก็บข้อมูลต้นฉบับไว้
+
+IndexedDB `securelab-staged-uploads` เก็บ staged blobs, file records และ sequence counters แยกจาก LocalStorage การยืนยันการเขียนไฟล์อิง transaction completion ส่วน LocalStorage metadata ใช้ธุรกรรมคนละชุด การรีเซ็ตจากแผงจำลองคืนค่าการแสดงผล และคืนเวลาเดโมเมื่อไม่อยู่ในขั้นตอนที่อาจกระตุ้นการส่งไฟล์อัตโนมัติ ข้อมูลสอบ ประวัติการส่ง และไฟล์ที่เตรียมส่งยังคงอยู่
+
+Browser storage ใช้สำหรับ mock persistence รหัสผ่านจำลองเก็บเป็น plaintext ระบบ production ต้องใช้ backend ตรวจสอบบัญชี จัดการ session และ hash รหัสผ่านฝั่งเซิร์ฟเวอร์ด้วย Argon2/bcrypt หรือเทียบเท่า พร้อมกระบวนการเปลี่ยนและรีเซ็ตรหัสผ่านที่ปลอดภัย
 
 Auth migration ยอมรับอีเมลนักศึกษา mock รูปแบบเดิมผ่าน stable auth ID แล้วเปลี่ยนไปใช้รูปแบบที่ขึ้นต้นด้วย `s` โดยไม่อนุญาตให้ persisted data เปลี่ยน role หรือ subject identity สถานะ `registered` จะสมบูรณ์ได้เมื่อสถานะใบหน้าเป็น `verified_mock` เท่านั้น
 
@@ -247,18 +265,32 @@ Academic, Teacher และ Course data ใช้ forward migration และไ
 
 ## การตรวจสอบก่อนส่งงาน
 
-รัน:
+ติดตั้ง browser สำหรับ Playwright ด้วย `npx playwright install chromium` หากเครื่องยังไม่มี จากนั้นรันชุด validation ตาม `package.json`
 
 ```sh
 npm run lint
+npm run check:persistence
 npm run test:auth
 npm run test:academic
 npm run test:courses
 npm run test:rooms
+npm run test:exam-status
+npm run test:demo-time
+npm run test:student-demo
+npm run test:file-preview
+npm run test:archive-preview
+npm run test:final-confirmation
+npm run test:prepared-files
+npm run test:student-navigation
 npm run test:exam-wizard
 npm run test:exam-roster
 npm run test:exam-management
+npm run test:exam-detail
 npm run test:monitoring
+npm run test:exam-commands
+npm run test:audit
+npm run test:persistence
+npm run test:e2e
 npm run build
 git diff --check
 ```
@@ -266,3 +298,11 @@ git diff --check
 ควร regression-test Student, Teacher และ Admin flows ที่ได้รับผลกระทบ Vite อาจแสดงคำเตือน bundle size ซึ่งไม่ทำให้ build ล้มเหลว
 
 อ่านกติกาสำหรับผู้พัฒนาที่ [AGENTS.md](AGENTS.md)
+
+## Canonical contracts
+
+`Course` และ `Section` ใน `src/types.ts` เป็น runtime model ส่วน `CourseInput` และ `SectionInput` เป็น write contracts
+
+เวลาส่งของนักศึกษาใช้เวลาตามตาราง บวก global adjustment และ individual adjustment ของนักศึกษาคนนั้น การเปิดรับเพิ่มใช้ Latest Valid Grant Wins ระหว่าง grant ทั้งห้องกับรายบุคคล เทียบเฉพาะ grant ที่ยังไม่หมดอายุและไม่ถูกถอนกับ scheduled deadline การเปิดรับเพิ่มไม่ขยายตารางสอบหรือสร้าง attempt ใหม่โดยอัตโนมัติ Audit มี provenance และเก็บ legacy evidence การบันทึกขนาดไฟล์ให้สถานะ unverified จนกว่าจะมีหลักฐาน digest
+
+Upload, preview และ storage เก็บหรือแสดงไฟล์เป็นข้อมูลเท่านั้น ห้าม execute ไฟล์ที่อัปโหลด Code Judge ในอนาคตต้องใช้ isolated sandbox แยกจาก web application และ object storage

@@ -62,13 +62,16 @@ test('Student stages untrusted source as text, renames, replaces and submits thr
       const request = indexedDB.open('securelab-staged-uploads');
       request.onsuccess = () => resolve(request.result);
     });
-    const records = await new Promise<Array<{ uploadId: string; sessionKey: string; questionNumber: number }>>((resolve) => {
+    const records = await new Promise<Array<{ uploadId: string; sessionKey: string; questionNumber: number; uploadSequence: number }>>((resolve) => {
       const request = db.transaction('uploadsByUploadId').objectStore('uploadsByUploadId').getAll();
       request.onsuccess = () => resolve(request.result);
     });
     db.close();
     return records.find((record) => record.questionNumber === 1)!;
   });
+  await page.getByRole('button', { name: 'จำลองระบบแล็บ' }).click();
+  await page.getByRole('button', { name: 'รีเซ็ตการแสดงผลตัวจำลอง' }).click();
+  await expect(page.getByText('answer_safe.py')).toBeVisible();
   expect(uploadBefore.uploadId).toBeTruthy();
   expect(uploadBefore.sessionKey).toContain('exam_0001');
   expect(uploadBefore.sessionKey).toContain(':attempt:');
@@ -77,6 +80,13 @@ test('Student stages untrusted source as text, renames, replaces and submits thr
   await expect(replacement).toBeVisible();
   await replacement.getByRole('button', { name: 'แทนที่ไฟล์' }).click();
   await expect(page.getByText('replacement.py')).toBeVisible();
+  const after = await page.evaluate(async (key) => {
+    const path = '/src/services/stagedUploadStorage.ts';
+    const api: typeof import('../src/services/stagedUploadStorage') = await import(path);
+    const [row] = await api.getStagedUploads(key);
+    return { sequence: row.uploadSequence, id: row.uploadId, content: await row.blob.text() };
+  }, uploadBefore.sessionKey);
+  expect(after).toEqual({ sequence: uploadBefore.uploadSequence, id: uploadBefore.uploadId, content: 'print(2)' });
   await page.getByRole('button', { name: 'เสร็จสิ้นการสอบและส่งไฟล์' }).click();
   const confirmation = page.getByRole('dialog', { name: 'ยืนยันการเสร็จสิ้นการสอบ' });
   await confirmation.getByRole('button', { name: 'เสร็จสิ้นและส่งไฟล์' }).click();

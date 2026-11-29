@@ -202,13 +202,19 @@ export interface ExamRule {
   isCustom?: boolean;
 }
 
+export interface ExamLayout {
+  firstRow: number;
+  rows: number;
+  columns: number;
+}
+
 export interface ExamSession {
   sectionResolution?: 'missing' | 'ambiguous';
   sectionId?: string;
   id: string;
   questionCount?: number;
   importedStudentIds?: string[];
-  layout?: import('./services/examLayout').ExamLayout;
+  layout?: ExamLayout;
   examName?: string;
   examType?: ExamType;
   courseId: string;

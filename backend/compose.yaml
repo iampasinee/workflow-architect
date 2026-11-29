@@ -1,0 +1,99 @@
+name: securelab-wp21
+
+x-backend: &backend
+  image: securelab-wp21-foundation:dev
+  build:
+    context: .
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  stop_grace_period: 12s
+
+x-backend-env: &backend-env
+  SECURELAB_ENVIRONMENT: ${WP21_PROFILE:-development}
+  SECURELAB_DATABASE_HOST: db
+  SECURELAB_DATABASE_PORT: "5432"
+
+services:
+  db:
+    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    environment:
+      POSTGRES_DB: securelab_wp21_${WP21_PROFILE:-development}
+      POSTGRES_USER: securelab_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/wp21_bootstrap_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+    command: ["postgres", "-c", "timezone=UTC", "-c", "fsync=on", "-c", "synchronous_commit=on"]
+    secrets:
+      - wp21_bootstrap_password
+      - wp21_migration_password
+      - wp21_runtime_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init/10-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 4s
+    stop_grace_period: 20s
+
+  migrate:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SECURELAB_MIGRATION_PASSWORD_FILE: /run/secrets/wp21_migration_password
+    command: ["alembic", "upgrade", "head"]
+    secrets:
+      - wp21_migration_password
+    networks:
+      - database
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      SECURELAB_RUNTIME_PASSWORD_FILE: /run/secrets/wp21_runtime_password
+      SECURELAB_EXPOSE_DOCS: ${WP21_EXPOSE_DOCS:-false}
+    secrets:
+      - wp21_runtime_password
+    ports:
+      - "127.0.0.1:${WP21_API_PORT:-18080}:8000"
+    networks:
+      - database
+      - loopback_api
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=4).close()"]
+      interval: 4s
+      timeout: 5s
+      retries: 10
+
+networks:
+  database:
+    internal: true
+  loopback_api: {}
+
+volumes:
+  pgdata: {}
+
+secrets:
+  wp21_bootstrap_password:
+    file: ${WP21_SECRETS_DIR:-.secrets}/bootstrap.password
+  wp21_migration_password:
+    file: ${WP21_SECRETS_DIR:-.secrets}/migration.password
+  wp21_runtime_password:
+    file: ${WP21_SECRETS_DIR:-.secrets}/runtime.password

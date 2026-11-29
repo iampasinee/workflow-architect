@@ -39,8 +39,8 @@ export const FinalSubmissionConfirmation: React.FC<FinalSubmissionConfirmationPr
   <div className="space-y-3 text-left text-xs text-gray-700">
     <p>
       {isThai
-        ? 'คุณแน่ใจหรือไม่ว่าต้องการส่งไฟล์ข้อสอบเหล่านี้? ระบบจะตรวจสอบขนาดไฟล์ ความสามารถในการเปิดอ่าน และสร้างบันทึกดิจิทัลที่ป้องกันการแก้ไขสำหรับอาจารย์ผู้คุมสอบ'
-        : 'Are you sure you want to submit these exam files? The system will verify non-zero byte size, structural readability, and compile a tamper-evident audit record for proctor review.'}
+        ? 'คุณแน่ใจหรือไม่ว่าต้องการส่งไฟล์ข้อสอบเหล่านี้? ระบบจะตรวจขนาดไฟล์และบันทึกรายการส่งให้อาจารย์ตรวจสอบ'
+        : 'Are you sure you want to submit these exam files? The prototype checks file size and saves the submission details for review.'}
     </p>
     <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
       <span className="mb-2 block font-semibold text-gray-900">

@@ -1,29 +1,4 @@
-import { Course, SectionCohort } from '../types';
-
-export interface CourseRecord {
-  id: string;
-  code: string;
-  name: string;
-  facultyId: string;
-  departmentId: string;
-  status: CourseStatus;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface SectionRecord {
-  id: string;
-  courseId: string;
-  sectionNumber: number;
-  semester: CourseSemester;
-  academicYear: number;
-  primaryTeacherId: string;
-  coTeacherIds: string[];
-  cohorts: SectionCohort[];
-  status: CourseStatus;
-  createdAt: string;
-  updatedAt: string;
-}
+import type { Course, SectionCohort } from '../types';
 
 export type CourseStatus = 'active' | 'inactive';
 export type CourseSemester = 1 | 2 | 'summer';

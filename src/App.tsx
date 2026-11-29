@@ -21,20 +21,13 @@ import { StudentExamProgressStepper } from './components/student/StudentExamProg
 // Teacher screens
 import { TeacherSidebar } from './components/teacher/TeacherSidebar';
 import { TeacherDashboard } from './components/teacher/TeacherDashboard';
-import { CourseExamSessionManager } from './components/teacher/CourseExamSessionManager';
 import { StudentGroupManager } from './components/teacher/StudentGroupManager';
 import { SeatAssignmentManager } from './components/teacher/SeatAssignmentManager';
-import { LiveExamMonitoring } from './components/teacher/LiveExamMonitoring';
-import { AnswerFileRepository } from './components/teacher/AnswerFileRepository';
 import { TeacherProfile } from './components/teacher/TeacherProfile';
 
 // Admin screens
 import { AdminSidebar } from './components/admin/AdminSidebar';
-import { FacultiesAndGroupsPage } from './components/admin/FacultiesAndGroupsPage';
-import { CoursesAndSectionsPage } from './components/admin/CoursesAndSectionsPage';
 import { AdminDashboard } from './components/admin/AdminDashboard';
-import { UserRoleManager } from './components/admin/UserRoleManager';
-import { RoomComputerSetup } from './components/admin/RoomComputerSetup';
 import { BiometricReferenceManager } from './components/admin/BiometricReferenceManager';
 import { CheatDetectionConfig } from './components/admin/CheatDetectionConfig';
 import { SystemAuditLog } from './components/admin/SystemAuditLog';
@@ -45,6 +38,14 @@ import {
   getUserManagementView,
   isUserManagementRoute,
 } from './utils/adminRoutes';
+
+const CourseExamSessionManager = React.lazy(() => import('./components/teacher/CourseExamSessionManager').then((module) => ({ default: module.CourseExamSessionManager })));
+const LiveExamMonitoring = React.lazy(() => import('./components/teacher/LiveExamMonitoring').then((module) => ({ default: module.LiveExamMonitoring })));
+const AnswerFileRepository = React.lazy(() => import('./components/teacher/AnswerFileRepository').then((module) => ({ default: module.AnswerFileRepository })));
+const FacultiesAndGroupsPage = React.lazy(() => import('./components/admin/FacultiesAndGroupsPage').then((module) => ({ default: module.FacultiesAndGroupsPage })));
+const CoursesAndSectionsPage = React.lazy(() => import('./components/admin/CoursesAndSectionsPage').then((module) => ({ default: module.CoursesAndSectionsPage })));
+const UserRoleManager = React.lazy(() => import('./components/admin/UserRoleManager').then((module) => ({ default: module.UserRoleManager })));
+const RoomComputerSetup = React.lazy(() => import('./components/admin/RoomComputerSetup').then((module) => ({ default: module.RoomComputerSetup })));
 
 const MainRouter: React.FC = () => {
   const {
@@ -220,7 +221,9 @@ export default function App() {
 
         {/* Main Application Router */}
         <div className="flex-1 flex flex-col">
-          <MainRouter />
+          <React.Suspense fallback={<p role="status" className="p-4">กำลังโหลดหน้า…</p>}>
+            <MainRouter />
+          </React.Suspense>
         </div>
       </div>
     </AppProvider>

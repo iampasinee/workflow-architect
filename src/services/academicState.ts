@@ -119,7 +119,7 @@ export const createInitialAcademicState = (): AcademicState => {
 export const migrateAcademicState = (raw: unknown): AcademicState => {
   const legacy = (raw && typeof raw === 'object' ? raw : {}) as LegacyAcademicState;
   const seed = createInitialAcademicState();
-  const faculties = Array.isArray(legacy.faculties) && legacy.faculties.length
+  const faculties = Array.isArray(legacy.faculties)
     ? legacy.faculties.map((record, index) => ({
       id: record.id,
       code: record.code?.trim().toUpperCase() || `FAC${String(index + 1).padStart(2, '0')}`,
@@ -128,7 +128,7 @@ export const migrateAcademicState = (raw: unknown): AcademicState => {
       updatedAt: record.updatedAt || stamp,
     }))
     : seed.faculties;
-  const departments = Array.isArray(legacy.departments) && legacy.departments.length
+  const departments = Array.isArray(legacy.departments)
     ? legacy.departments.map((record, index) => ({
       id: record.id,
       facultyId: record.facultyId,
@@ -138,10 +138,10 @@ export const migrateAcademicState = (raw: unknown): AcademicState => {
       updatedAt: record.updatedAt || stamp,
     })).filter((record) => faculties.some((faculty) => faculty.id === record.facultyId))
     : seed.departments;
-  const sourceMajors = Array.isArray(legacy.majors) && legacy.majors.length
+  const sourceMajors = Array.isArray(legacy.majors)
     ? legacy.majors
     : Array.isArray(legacy.programs) ? legacy.programs : [];
-  const majors = sourceMajors.length
+  const majors = Array.isArray(legacy.majors) || Array.isArray(legacy.programs)
     ? sourceMajors.map((record) => ({
       id: record.id,
       departmentId: record.departmentId,

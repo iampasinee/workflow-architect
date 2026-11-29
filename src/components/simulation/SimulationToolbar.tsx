@@ -228,11 +228,11 @@ export const SimulationToolbar: React.FC = () => {
             {/* Reset Defaults */}
             <div className="pt-2 border-t border-gray-200">
               <button
-                onClick={resetToMockDefaults}
+                onClick={() => { resetToMockDefaults(); setIsOpen(false); }}
                 className="w-full py-1.5 px-2 rounded-lg bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-600 hover:text-gray-900 flex items-center justify-center gap-1 transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span>{isThai ? 'รีเซ็ตเป็นข้อมูลเริ่มต้น' : 'Reset to PRD Baseline Data'}</span>
+                <span>{isThai ? 'รีเซ็ตการแสดงผลตัวจำลอง' : 'Reset simulator display'}</span>
               </button>
             </div>
           </div>
