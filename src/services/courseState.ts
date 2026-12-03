@@ -1,7 +1,8 @@
 import { AcademicState } from '../types/academic';
 import { Course, ExamSession, SectionCohort, Student, Teacher } from '../types';
-import { CourseInput, CourseTerm, LocatedSection, SectionInput } from '../types/course';
+import { CourseInput, CourseTerm, LocatedSection, SectionInput, SectionRosterInput } from '../types/course';
 import { academicSettings } from '../utils/academicYear';
+import { academicPeriodYears, isCourseSemester, isFullAcademicYear, normalizeAcademicYear as normalizeYear } from '../utils/academicPeriod';
 import { isAcademicPathActive, legacyGroupToCohort } from './academicState';
 import { resolveAcademicGroupId } from '../data/academicStructure';
 import { getEffectiveExamStatus } from './examStatus';
@@ -11,7 +12,11 @@ export { sectionIdOf } from './sectionIdentity';
 
 const stamp = '2026-09-17T00:00:00.000Z';
 export const courseOfferingSettings = { currentSemester: 1 as const };
-const normalizeYear = (year: number) => year > 0 && year < 2500 ? year + 543 : year;
+export const sectionRosterStatus = (section: Course['sections'][number]) =>
+  section.rosterStatus || (section.cohorts?.length || section.includedStudentIds?.length || section.excludedStudentIds?.length ? 'configured' : 'pending');
+
+export const sectionRosterLabel = (section: Course['sections'][number]) =>
+  sectionRosterStatus(section) === 'configured' ? 'จัดรายชื่อแล้ว' : 'ยังไม่ได้จัดรายชื่อ';
 
 export const isInCourseTerm = (section: Pick<Course['sections'][number], 'academicYear' | 'semester'>, term: CourseTerm) =>
   normalizeYear(section.academicYear) === term.academicYear && String(section.semester) === String(term.semester);
@@ -24,15 +29,17 @@ export function courseOfferingsForTerm(courses: Course[], term: CourseTerm) {
     const activeSections = sections.filter((section) => section.status !== 'inactive');
     const teacherIds = [...new Set(activeSections.flatMap((section) =>
       [section.primaryTeacherId || section.teacherId, ...(section.coTeacherIds || [])]).filter(Boolean))];
-    return [{ course, sections, activeSections, teacherIds, planned }];
+    const assignedTeacherIds = [...new Set(sections.flatMap((section) =>
+      [section.primaryTeacherId || section.teacherId, ...(section.coTeacherIds || [])]).filter(Boolean))];
+    const configuredRosters = sections.filter((section) => sectionRosterStatus(section) === 'configured').length;
+    return [{ course, sections, activeSections, teacherIds, assignedTeacherIds, planned, configuredRosters }];
   });
 }
 
 export function changeCoursePlan(courses: Course[], courseId: string, term: CourseTerm, action: 'add' | 'remove'): Course[] {
   const course = courses.find((item) => item.id === courseId);
   if (!course) throw new Error('ไม่พบรายวิชา');
-  if (!Number.isSafeInteger(term.academicYear) || term.academicYear < 2500 || term.academicYear > 2599 ||
-      !([1, 2, 'summer'] as const).includes(term.semester)) throw new Error('ปีหรือภาคการศึกษาไม่ถูกต้อง');
+  if (!isFullAcademicYear(term.academicYear) || !isCourseSemester(term.semester)) throw new Error('ปีหรือภาคการศึกษาไม่ถูกต้อง');
   const offering = courseOfferingsForTerm([course], term)[0];
   if (action === 'add' && (offering || course.status !== 'active')) throw new Error('มีการเปิดสอนในภาคนี้แล้ว หรือรายวิชาปิดใช้งาน');
   if (action === 'remove' && (!offering?.planned || offering.sections.length)) throw new Error('ลบแผนได้เฉพาะภาคที่ยังไม่มีตอนเรียน');
@@ -71,14 +78,17 @@ export const cohortsOverlap = (left: SectionCohort, right: SectionCohort) => {
 
 /** Migrates legacy groupIds before discarding legacy academic group records. */
 export const migrateCourses = (courses: Course[], academic: AcademicState, legacyAcademic?: unknown): Course[] => {
-  const defaultFaculty = academic.faculties[0];
-  const defaultDepartment = academic.departments.find((department) => department.facultyId === defaultFaculty?.id);
   return courses.map((course) => {
-    const linkedDepartment = academic.departments.find((department) => department.id === course.departmentId) ||
-      academic.departments.find((department) => department.name === course.department);
-    const faculty = academic.faculties.find((item) => item.id === linkedDepartment?.facultyId) ||
-      academic.faculties.find((item) => item.id === course.facultyId || item.name === course.faculty) || defaultFaculty;
-    const department = linkedDepartment || academic.departments.find((item) => item.facultyId === faculty?.id && item.name === course.department) || defaultDepartment;
+    const namedFaculty = academic.faculties.filter((item) => item.name === course.faculty);
+    const knownFaculty = academic.faculties.find((item) => item.id === course.facultyId) ||
+      (namedFaculty.length === 1 ? namedFaculty[0] : undefined);
+    const matchingDepartments = academic.departments.filter((item) =>
+      (!knownFaculty || item.facultyId === knownFaculty.id) && item.name === course.department);
+    const linkedDepartment = academic.departments.find((department) => department.id === course.departmentId);
+    const faculty = knownFaculty || academic.faculties.find((item) =>
+      item.id === (linkedDepartment || (matchingDepartments.length === 1 ? matchingDepartments[0] : undefined))?.facultyId);
+    const department = linkedDepartment?.facultyId === faculty?.id ? linkedDepartment
+      : matchingDepartments.length === 1 ? matchingDepartments[0] : undefined;
     const createdAt = course.createdAt || stamp;
     return {
       ...course,
@@ -102,6 +112,9 @@ export const migrateCourses = (courses: Course[], academic: AcademicState, legac
             const group = academic.classGroups.find((item) => item.id === canonicalGroupId && item.majorId === cohort.majorId && item.admissionYear === cohort.admissionYear);
             return { ...cohort, ...(group ? { classGroupIds: [group.id] } : {}) };
           }).filter((item): item is SectionCohort => Boolean(item));
+        const cohorts = uniqueCohorts(migratedCohorts);
+        const overrides = normalizeSectionOverrides(section);
+        const inferredStatus = sectionRosterStatus({ ...section, ...overrides, cohorts });
         return {
           ...section,
           id: sectionIdOf(course.id, { ...section, academicYear }),
@@ -112,9 +125,10 @@ export const migrateCourses = (courses: Course[], academic: AcademicState, legac
           primaryTeacherId,
           teacherId: primaryTeacherId,
           coTeacherIds: section.coTeacherIds || [],
-          cohorts: uniqueCohorts(migratedCohorts),
-          ...normalizeSectionOverrides(section),
-          groupIds: undefined,
+          cohorts,
+          ...overrides,
+          rosterStatus: section.rosterStatus || (inferredStatus === 'configured' ? 'configured' : undefined),
+          groupIds: section.groupIds?.some((groupId) => !legacyGroupToCohort(groupId, academic, legacyAcademic)) ? section.groupIds : undefined,
           status: section.status || 'active',
           createdAt: section.createdAt || createdAt,
           updatedAt: section.updatedAt || course.updatedAt || createdAt,
@@ -131,18 +145,39 @@ export const findSection = (courses: Course[], sectionId: string): LocatedSectio
   }
 };
 
+export const normalizeCourseCode = (code: string) => code.trim().toUpperCase();
+
 export const validateCourseInput = (courses: Course[], academic: AcademicState, raw: CourseInput, id?: string): string | undefined => {
-  const code = raw.code.trim().toUpperCase();
+  const code = normalizeCourseCode(raw.code);
   const name = raw.name.trim();
   if (!/^[A-Z0-9-]{1,20}$/.test(code)) return 'รหัสวิชาต้องเป็นอักษรอังกฤษ ตัวเลข หรือขีดกลาง ไม่เกิน 20 ตัวอักษร';
   if (!name || name.length > 200) return 'กรุณากรอกชื่อวิชาไม่เกิน 200 ตัวอักษร';
   if (raw.status !== 'active' && raw.status !== 'inactive') return 'สถานะรายวิชาไม่ถูกต้อง';
-  if (courses.some((course) => course.id !== id && course.courseCode.trim().toUpperCase() === code)) return 'มีรหัสวิชานี้อยู่แล้ว';
-  const department = academic.departments.find((item) => item.id === raw.departmentId && item.facultyId === raw.facultyId);
-  if (!department || !academic.faculties.some((item) => item.id === raw.facultyId)) return 'กรุณาเลือกคณะและภาควิชาที่สัมพันธ์กัน';
-  if ((!id || courses.find((course) => course.id === id)?.departmentId !== raw.departmentId) && !isAcademicPathActive(academic, 'departments', department.id)) {
+  if (courses.some((course) => course.id !== id && normalizeCourseCode(course.courseCode) === code)) return 'มีรหัสวิชานี้อยู่แล้ว';
+  const existing = courses.find((course) => course.id === id);
+  if (!academic.faculties.some((item) => item.id === raw.facultyId)) return 'กรุณาเลือกคณะ';
+  if (existing?.facultyId !== raw.facultyId && !isAcademicPathActive(academic, 'faculties', raw.facultyId)) return 'กรุณาเลือกคณะที่เปิดใช้งาน';
+  if (raw.departmentId && !academic.departments.some((item) => item.id === raw.departmentId && item.facultyId === raw.facultyId)) {
+    return 'กรุณาเลือกภาควิชาที่สัมพันธ์กับคณะ';
+  }
+  if (raw.departmentId && existing?.departmentId !== raw.departmentId && !isAcademicPathActive(academic, 'departments', raw.departmentId)) {
     return 'กรุณาเลือกคณะและภาควิชาที่เปิดใช้งาน';
   }
+  if (existing && (existing.facultyId !== raw.facultyId || (existing.departmentId || '') !== (raw.departmentId || '')) &&
+      existing.sections.some((section) => section.cohorts?.some((cohort) => {
+        const major = academic.majors.find((item) => item.id === cohort.majorId);
+        const department = academic.departments.find((item) => item.id === major?.departmentId);
+        return department && (department.facultyId !== raw.facultyId || (raw.departmentId && department.id !== raw.departmentId));
+      }))) {
+    return 'สังกัดใหม่ไม่ครอบคลุมสาขาวิชาที่จัดรายชื่อในตอนเรียนเดิม';
+  }
+};
+
+export const courseAllowsMajor = (course: Course, academic: AcademicState, majorId: string) => {
+  const major = academic.majors.find((item) => item.id === majorId);
+  const department = academic.departments.find((item) => item.id === major?.departmentId);
+  return Boolean(major && department && (course.departmentId ? department.id === course.departmentId : department.facultyId === course.facultyId) &&
+    isAcademicPathActive(academic, 'majors', major.id));
 };
 
 export const validateSectionInput = (
@@ -151,12 +186,13 @@ export const validateSectionInput = (
   teachers: Teacher[],
   raw: SectionInput,
   id?: string,
+  planningYear?: number | null,
 ): string | undefined => {
   const course = courses.find((item) => item.id === raw.courseId);
   if (!course) return 'กรุณาเลือกรายวิชา';
   if ((!id || findSection(courses, id)?.course.id !== course.id) && course.status !== 'active') return 'รายวิชาที่ปิดใช้งานไม่สามารถเปิดตอนเรียนใหม่ได้';
-  if (![1, 2, 'summer'].includes(raw.semester)) return 'กรุณาเลือกภาคการศึกษา';
-  if (!Number.isSafeInteger(raw.academicYear) || raw.academicYear < 2500 || raw.academicYear > academicSettings.currentAcademicYear) return 'ปีการศึกษาไม่ถูกต้อง';
+  if (!isCourseSemester(raw.semester)) return 'กรุณาเลือกภาคการศึกษา';
+  if (!academicPeriodYears(courses, academicSettings.currentAcademicYear, planningYear).includes(raw.academicYear)) return 'ปีการศึกษาไม่ถูกต้อง';
   if (!Number.isSafeInteger(raw.sectionNumber) || raw.sectionNumber < 1) return 'หมายเลขตอนเรียนต้องเป็นจำนวนเต็มบวก';
   if (raw.status !== 'active' && raw.status !== 'inactive') return 'สถานะตอนเรียนไม่ถูกต้อง';
   if (courses.flatMap((item) => item.sections.map((section) => ({ course: item, section }))).some(({ course: candidateCourse, section }) =>
@@ -170,54 +206,65 @@ export const validateSectionInput = (
     raw.coTeacherIds.some((teacherId) => !teachers.some((item) => item.id === teacherId && item.accountStatus === 'active'))) {
     return 'อาจารย์ผู้สอนหลักและอาจารย์ผู้สอนร่วมต้องเป็นคนละบัญชีที่มีสถานะปกติ';
   }
-  if (!raw.cohorts.length) return 'กรุณาเลือกสาขาวิชาและรหัสอย่างน้อย 1 รายการ';
-  if (uniqueCohorts(raw.cohorts).length !== raw.cohorts.length) return 'มีข้อมูลสาขาวิชาและรหัสซ้ำกัน';
-  if (raw.cohorts.some((cohort) => !Number.isSafeInteger(cohort.admissionYear) || cohort.admissionYear < 2500 || cohort.admissionYear > academicSettings.currentAcademicYear)) {
+  if (raw.rosterStatus === 'pending' && raw.cohorts.length) return 'ตอนเรียนที่ยังไม่ได้จัดรายชื่อต้องไม่มีขอบเขตรายชื่อ';
+  return validateSectionCohorts(courses, academic, course, raw, raw.cohorts, id);
+};
+
+function validateSectionCohorts(
+  courses: Course[], academic: AcademicState, course: Course, term: CourseTerm, cohorts: SectionCohort[], id?: string,
+): string | undefined {
+  if (uniqueCohorts(cohorts).length !== cohorts.length) return 'มีข้อมูลสาขาวิชาและรหัสซ้ำกัน';
+  if (cohorts.some((cohort) => !Number.isSafeInteger(cohort.admissionYear) || cohort.admissionYear < 2500 || cohort.admissionYear > academicSettings.currentAcademicYear)) {
     return 'รหัสปีการศึกษาไม่ถูกต้อง';
   }
-  if (raw.cohorts.some((cohort) => {
-    const major = academic.majors.find((item) => item.id === cohort.majorId);
-    return !major || major.departmentId !== course.departmentId || !isAcademicPathActive(academic, 'majors', major.id);
-  })) return 'สาขาวิชาที่เลือกต้องเปิดใช้งานและอยู่ภายใต้ภาควิชาของรายวิชา';
+  if (cohorts.some((cohort) => !courseAllowsMajor(course, academic, cohort.majorId))) {
+    return 'สาขาวิชาที่เลือกต้องเปิดใช้งานและอยู่ภายใต้สังกัดของรายวิชา';
+  }
   const existingSection = id ? findSection(courses, id)?.section : undefined;
   const retainedGroupIds = new Set(existingSection?.cohorts?.flatMap((cohort) => cohort.classGroupIds || []) || []);
-  if (raw.cohorts.some((cohort) => (cohort.classGroupIds || []).some((groupId) => {
+  if (cohorts.some((cohort) => (cohort.classGroupIds || []).some((groupId) => {
     const group = academic.classGroups.find((item) => item.id === groupId);
     return !group || group.majorId !== cohort.majorId || group.admissionYear !== cohort.admissionYear ||
       (!retainedGroupIds.has(groupId) && !isAcademicPathActive(academic, 'classGroups', groupId));
   }))) return 'กลุ่มเรียนต้องเปิดใช้งานและตรงกับสาขาวิชาและปีที่เข้าศึกษา';
-  for (const cohort of raw.cohorts) {
-    const collision = courses.flatMap((item) => item.sections.map((section) => ({ course: item, section }))).find(({ course: candidateCourse, section }) =>
-      sectionIdOf(candidateCourse.id, section) !== id && candidateCourse.id === raw.courseId && normalizeYear(section.academicYear) === raw.academicYear &&
-      String(section.semester) === String(raw.semester) && (section.cohorts || []).some((existing) => cohortsOverlap(existing, cohort)));
+  for (const cohort of cohorts) {
+    const collision = course.sections.find((section) =>
+      sectionIdOf(course.id, section) !== id && isInCourseTerm(section, term) &&
+      (section.cohorts || []).some((existing) => cohortsOverlap(existing, cohort)));
     if (collision) {
       const major = academic.majors.find((item) => item.id === cohort.majorId);
-      return `${major?.code || 'สาขาวิชา'} รหัส ${String(cohort.admissionYear).slice(-2)} ถูกกำหนดไว้ในตอนเรียนที่ ${collision.section.sectionNo} ของรายวิชานี้แล้ว`;
+      return `${major?.code || 'สาขาวิชา'} รหัส ${String(cohort.admissionYear).slice(-2)} ถูกกำหนดไว้ในตอนเรียนที่ ${collision.sectionNo} ของรายวิชานี้แล้ว`;
     }
   }
 };
 
-export const saveCourse = (courses: Course[], academic: AcademicState, raw: CourseInput, id?: string): Course[] => {
+export const buildCourseRecord = (academic: AcademicState, raw: CourseInput, id: string, existing?: Course): Course => {
   const faculty = academic.faculties.find((item) => item.id === raw.facultyId)!;
-  const department = academic.departments.find((item) => item.id === raw.departmentId)!;
-  const existing = courses.find((item) => item.id === id);
+  const department = academic.departments.find((item) => item.id === raw.departmentId);
   const now = new Date().toISOString();
-  const record: Course = {
-    id: id || crypto.randomUUID(),
-    courseCode: raw.code.trim().toUpperCase(),
-    courseName: raw.name.trim(),
-    code: raw.code.trim().toUpperCase(),
-    name: raw.name.trim(),
+  const code = normalizeCourseCode(raw.code);
+  const name = raw.name.trim();
+  return {
+    id,
+    courseCode: code,
+    courseName: name,
+    code,
+    name,
     facultyId: raw.facultyId,
     faculty: faculty.name,
-    departmentId: raw.departmentId,
-    department: department.name,
+    departmentId: department?.id,
+    department: department?.name || '',
     status: raw.status,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
     plannedTerms: existing?.plannedTerms,
     sections: existing?.sections || [],
   };
+};
+
+export const saveCourse = (courses: Course[], academic: AcademicState, raw: CourseInput, id?: string): Course[] => {
+  const existing = courses.find((item) => item.id === id);
+  const record = buildCourseRecord(academic, raw, id || crypto.randomUUID(), existing);
   return id ? courses.map((item) => item.id === id ? record : item) : [record, ...courses];
 };
 
@@ -232,13 +279,11 @@ export const sectionReassignmentError = (courses: Course[], exams: ExamSession[]
     : undefined;
 };
 
-export const saveSection = (courses: Course[], raw: SectionInput, id: string | undefined, exams: ExamSession[]): Course[] => {
-  const reassignmentError = sectionReassignmentError(courses, exams, raw, id);
-  if (reassignmentError) throw new Error(reassignmentError);
+export function buildSectionRecord(raw: SectionInput, id: string, existing?: Course['sections'][number]): Course['sections'][number] {
   const now = new Date().toISOString();
-  const existing = id ? findSection(courses, id)?.section : undefined;
-  const record: Course['sections'][number] = {
-    id: id || crypto.randomUUID(),
+  return {
+    ...existing,
+    id,
     courseId: raw.courseId,
     sectionNo: String(raw.sectionNumber),
     sectionNumber: raw.sectionNumber,
@@ -249,14 +294,22 @@ export const saveSection = (courses: Course[], raw: SectionInput, id: string | u
     coTeacherIds: [...raw.coTeacherIds],
     cohorts: uniqueCohorts(raw.cohorts),
     ...normalizeSectionOverrides(existing),
+    rosterStatus: raw.rosterStatus || (raw.cohorts.length ? 'configured' : existing ? existing.rosterStatus : 'pending'),
     status: raw.status,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };
+}
+
+export const saveSection = (courses: Course[], raw: SectionInput, id: string | undefined, exams: ExamSession[]): Course[] => {
+  const reassignmentError = sectionReassignmentError(courses, exams, raw, id);
+  if (reassignmentError) throw new Error(reassignmentError);
+  const existing = id ? findSection(courses, id)?.section : undefined;
+  const record = buildSectionRecord(raw, id || crypto.randomUUID(), existing);
   return courses.map((course) => {
     const without = course.sections.filter((section) => sectionIdOf(course.id, section) !== id);
     if (course.id !== raw.courseId) return id ? { ...course, sections: without } : course;
-    return { ...course, updatedAt: now, sections: [...without, record] };
+    return { ...course, updatedAt: record.updatedAt, sections: [...without, record] };
   });
 };
 
@@ -275,7 +328,7 @@ export const studentMatchesSectionBase = (student: Student, section?: Course['se
   Boolean(section?.cohorts?.some((cohort) => studentMatchesCohort(student, cohort)));
 
 export const studentMatchesSection = (student: Student, section?: Course['sections'][number]) => {
-  if (!section) return false;
+  if (!section || sectionRosterStatus(section) === 'pending') return false;
   const { includedStudentIds, excludedStudentIds } = normalizeSectionOverrides(section);
   if (excludedStudentIds.includes(student.id)) return false;
   return includedStudentIds.includes(student.id) || studentMatchesSectionBase(student, section);
@@ -288,7 +341,7 @@ export const searchStudentsByIdentity = (students: Student[], query: string): St
 };
 
 export const studentMatchesExamSection = (student: Student, exam: ExamSession, section?: Course['sections'][number], now = new Date()) => {
-  if (!section || (exam.sectionResolution && !exam.sectionId)) return false;
+  if (!section || section.rosterStatus === 'pending' || (exam.sectionResolution && !exam.sectionId)) return false;
   if (exam.sectionId && sectionIdOf(exam.courseId, section) !== exam.sectionId) return false;
   return getEffectiveExamStatus(exam, now) !== 'upcoming' && exam.eligibleStudentIds
     ? exam.eligibleStudentIds.includes(student.id)
@@ -350,6 +403,33 @@ const updateSection = (courses: Course[], sectionId: string, update: (section: C
 const sectionsInOffering = (course: Course, section: Course['sections'][number]) =>
   course.sections.filter((candidate) => candidate.academicYear === section.academicYear && String(candidate.semester) === String(section.semester));
 
+export function configureSectionRoster(
+  courses: Course[], academic: AcademicState, students: Student[], sectionId: string, input: SectionRosterInput,
+): Course[] {
+  const located = findSection(courses, sectionId);
+  if (!located) throw new Error('ไม่พบตอนเรียน');
+  const { course, section } = located;
+  if (course.status !== 'active' || section.status === 'inactive') throw new Error('รายวิชาหรือตอนเรียนปิดใช้งาน');
+  if (!isCourseSemester(section.semester)) throw new Error('ภาคเรียนเดิมไม่รองรับการแก้ไขรายชื่อ');
+  const term = { academicYear: section.academicYear, semester: section.semester };
+  const validationError = validateSectionCohorts(courses, academic, course, term, input.cohorts, sectionId);
+  if (validationError) throw new Error(validationError);
+  const overrides = normalizeSectionOverrides(input);
+  if (overrides.includedStudentIds.length !== input.includedStudentIds.length ||
+      overrides.excludedStudentIds.length !== input.excludedStudentIds.length) throw new Error('รายชื่อนักศึกษาที่เพิ่มหรือยกเว้นซ้ำกัน');
+  const previous = new Set([...(section.includedStudentIds || []), ...(section.excludedStudentIds || [])]);
+  const activeStudents = new Set(students.filter((student) => student.accountStatus === 'active').map((student) => student.id));
+  if ([...input.includedStudentIds, ...input.excludedStudentIds].some((id) => !previous.has(id) && !activeStudents.has(id))) {
+    throw new Error('เลือกรายชื่อนักศึกษาที่เปิดใช้งานเท่านั้น');
+  }
+  const next = { ...section, cohorts: uniqueCohorts(input.cohorts), ...overrides, rosterStatus: 'configured' as const, updatedAt: new Date().toISOString() };
+  const otherSections = sectionsInOffering(course, section).filter((candidate) => sectionIdOf(course.id, candidate) !== sectionId);
+  const duplicate = students.find((student) => studentMatchesSection(student, next) && !studentMatchesSection(student, section) &&
+    otherSections.some((candidate) => studentMatchesSection(student, candidate)));
+  if (duplicate) throw new Error(`นักศึกษา ${duplicate.studentCode} อยู่ในตอนเรียนอื่นของรายวิชาและภาคเรียนนี้แล้ว`);
+  return updateSection(courses, sectionId, () => next);
+}
+
 export const addStudentToSection = (courses: Course[], students: Student[], studentId: string, sectionId: string, teacherId: string): SectionEnrollmentResult => {
   const located = findSection(courses, sectionId);
   const student = students.find((item) => item.id === studentId);
@@ -365,6 +445,7 @@ export const addStudentToSection = (courses: Course[], students: Student[], stud
     const overrides = normalizeSectionOverrides(current);
     return {
       ...current,
+      rosterStatus: 'configured',
       includedStudentIds: studentMatchesSectionBase(student, current)
         ? overrides.includedStudentIds.filter((id) => id !== studentId)
         : [...overrides.includedStudentIds, studentId],
@@ -413,6 +494,7 @@ export const moveStudentBetweenSections = (
     const overrides = normalizeSectionOverrides(current);
     return {
       ...current,
+      rosterStatus: 'configured',
       includedStudentIds: studentMatchesSectionBase(student, current)
         ? overrides.includedStudentIds.filter((id) => id !== studentId)
         : [...overrides.includedStudentIds, studentId],
@@ -445,6 +527,6 @@ export const coursesForTeacher = (courses: Course[], teacherId?: string) => !tea
 export const coursesForStudent = (courses: Course[], student?: Student | null, exams: ExamSession[] = [], now = new Date()) =>
   !student ? [] : courses
     .map((course) => ({ ...course, sections: course.sections.filter((section) =>
-      studentMatchesSection(student, section) || exams.some((exam) => exam.courseId === course.id && examSection(exam, courses) === section &&
-        getEffectiveExamStatus(exam, now) !== 'upcoming' && exam.eligibleStudentIds?.includes(student.id))) }))
+      studentMatchesSection(student, section) || (section.rosterStatus !== 'pending' && exams.some((exam) => exam.courseId === course.id && examSection(exam, courses) === section &&
+        getEffectiveExamStatus(exam, now) !== 'upcoming' && exam.eligibleStudentIds?.includes(student.id)))) }))
     .filter((course) => course.sections.length);

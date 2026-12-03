@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { journalKey, openPersistence, readCollection } from './browserPersistence';
+import { currentAcademicYearKey, journalKey, openPersistence, planningAcademicYearKey, readCollection } from './browserPersistence';
 import { persistExamDraft } from './examWizard';
 import { upgradeDemoMajorNames, upgradeLegacyAcademicDemo } from './academicDemoMigration';
 import fe011Academic from '../../e2e/fixtures/fe011-academic.json' with { type: 'json' };
@@ -20,6 +20,23 @@ class MemoryStorage implements Storage {
   clear() { this.values.clear(); }
   removeItem(key: string) { this.values.delete(key); }
 }
+
+test('academic year replays from an interrupted journal and malformed years remain available for recovery', () => {
+  const storage = new MemoryStorage();
+  const persistence = openPersistence(storage);
+  storage.failAt = planningAcademicYearKey;
+  assert.throws(() => persistence.commit({ [currentAcademicYearKey]: '2570', [planningAcademicYearKey]: '2576' }));
+  assert.equal(storage.getItem(planningAcademicYearKey), null);
+  assert.ok(storage.getItem(journalKey));
+  storage.failAt = '';
+  openPersistence(storage);
+  assert.equal(readCollection(storage, currentAcademicYearKey, 2569), 2570);
+  assert.equal(readCollection(storage, planningAcademicYearKey, null), 2576);
+  assert.equal(storage.getItem(journalKey), null);
+  storage.setItem(currentAcademicYearKey, '"70"');
+  assert.throws(() => readCollection(storage, currentAcademicYearKey, 2569));
+  assert.equal(storage.getItem(currentAcademicYearKey), '"70"');
+});
 
 test('schema 7 journals only matching demo names and replays with stable IDs and custom records intact', () => {
   const storage = new MemoryStorage();

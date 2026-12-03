@@ -1,4 +1,5 @@
 import type { Course, ExamSession, Section } from '../types';
+import { formatSemester, parseCourseSemester } from '../utils/academicPeriod';
 
 export const sectionIdOf = (courseId: string, section: Section): string =>
   section.id || `section-${courseId}-${section.academicYear > 0 && section.academicYear < 2500 ? section.academicYear + 543 : section.academicYear}-${section.semester}-${section.sectionNo}`;
@@ -27,12 +28,9 @@ export function examSection(reference: ExamSectionReference | undefined, courses
 
 export function formatSectionAcademicPeriod(section?: Section): string | undefined {
   if (!section || !Number.isSafeInteger(section.academicYear) || section.academicYear < 2500) return undefined;
-  const semester = section.semester === 'summer'
-    ? 'ภาคฤดูร้อน'
-    : section.semester === 1 || section.semester === 2
-      ? `ภาคการศึกษา ${section.semester}`
-      : undefined;
-  return semester ? `${semester} / ปีการศึกษา ${section.academicYear}` : undefined;
+  return parseCourseSemester(String(section.semester))
+    ? `${formatSemester(section.semester)} / ปีการศึกษา ${section.academicYear}`
+    : undefined;
 }
 
 export function formatSectionOption(section: Section): string {

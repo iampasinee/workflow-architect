@@ -1,6 +1,6 @@
 // UUID identity is independent of mutable user-facing codes and collection length.
-export function allocateEntityId(prefix: string, existing: readonly { id: string }[]): string {
-  const occupied = new Set(existing.map((item) => item.id));
+export function allocateEntityId(prefix: string, existing: readonly { id: string }[] | ReadonlySet<string>): string {
+  const occupied = 'has' in existing ? existing : new Set(existing.map((item) => item.id));
   for (let attempt = 0; attempt < 10; attempt++) {
     const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
     const uuid = globalThis.crypto.randomUUID?.() || Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');

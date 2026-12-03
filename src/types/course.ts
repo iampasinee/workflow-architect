@@ -12,7 +12,7 @@ export interface CourseInput {
   code: string;
   name: string;
   facultyId: string;
-  departmentId: string;
+  departmentId?: string;
   status: CourseStatus;
 }
 
@@ -24,7 +24,19 @@ export interface SectionInput {
   primaryTeacherId: string;
   coTeacherIds: string[];
   cohorts: SectionCohort[];
+  rosterStatus?: 'pending' | 'configured';
   status: CourseStatus;
+}
+
+export interface SectionRosterInput {
+  cohorts: SectionCohort[];
+  includedStudentIds: string[];
+  excludedStudentIds: string[];
+}
+
+export interface TeachingAssignmentInput extends CourseTerm {
+  primaryTeacherId: string;
+  courses: { courseId: string; sections: { sectionNumber: number; coTeacherIds: string[] }[] }[];
 }
 
 export interface CourseActionResult {

@@ -49,3 +49,19 @@ Domain ผ่าน 250/250 และ Chromium ผ่าน 50/50 สองร�
 ตรวจผ่าน 18/18 Acceptance Items ด้วย Chromium และข้อมูลสังเคราะห์ แก้ defect ที่ยืนยันได้ 6 รายการ ครอบคลุม edit, details, status commit, deletion guard, CSV safety และ admission-year grouping เส้นทางข้ามบทบาทและไฟล์ CSV ที่ดาวน์โหลดตรวจผ่าน พร้อมหลักฐานภาพและไฟล์ใน `docs/verification/fe013/`
 
 Domain ผ่าน 250/250 และ Chromium ผ่าน 57/57 สองรอบบน revision เดียวกัน Backend คง fingerprint เดิมและหยุดอยู่ Frontend ยังเปิดที่ [localhost:3000](http://localhost:3000) ผลตรวจรับทางเทคนิคพร้อมแล้ว รอเจ้าของยืนยัน [รายงาน FE-01.3](SECURELAB_FE01_3_STUDENT_FUNCTIONAL_ACCEPTANCE_REPORT.md)
+
+## FE-01.4 — Student Import และ Course Catalog CSV
+
+ยืนยันผ่านหน้า Admin ว่าไฟล์รายชื่อนักศึกษาแบบผสม CSV, XLSX และ PDF ตารางข้อความข้ามข้อมูลเดิมและแถวซ้ำ เพิ่มเฉพาะรายชื่อใหม่ที่ถูกต้อง ทดสอบการนำเข้าซ้ำ การ reload การคง Master และ Mock Account เดิม ผล Task A เป็น `VERIFIED_EXISTING_IMPLEMENTATION`
+
+เพิ่มการนำเข้า Course Master แบบ CSV ในแท็บรายวิชาทั้งหมด มีไฟล์ตัวอย่าง ตัวเลือกคณะ/ภาควิชา ผลตรวจรายแถว และผลหลังยืนยัน ชุดทดสอบ Catalog 5 → 8 รายวิชา และคง 8 เมื่อนำเข้าไฟล์เดิมซ้ำ รายวิชาใหม่เลือกไปวางแผนเปิดสอนและสร้าง Section ผ่าน workflow เดิมได้
+
+Domain ผ่าน 252/252 และ Chromium ผ่าน 64/64 สองรอบบน fingerprint เดียวกัน Frontend เปิดที่ [localhost:3000](http://localhost:3000/) Backend ยัง ON_HOLD และ fingerprint ตรง WP21 ผลตรวจรับทางเทคนิคพร้อมแล้ว รอเจ้าของตรวจรับ [รายงานและหลักฐาน FE-01.4](SECURELAB_FE01_4_IMPORT_ENHANCEMENT_REPORT.md)
+
+## FE-01.5 — Course Import, Academic Period และ Teaching Assignment
+
+ปรับ Course CSV ให้เลือกเฉพาะคณะและตรวจรหัสกับ Catalog ทั้งชุด เก็บ Department ของ Course เดิมไว้ เพิ่มค่าปีการศึกษาปัจจุบันและปีวางแผนเพิ่มเติมแบบ journaled ตัวเลือกภาคเรียนใช้ชุดร่วม 1/2/ฤดูร้อน และเลือกปีเพื่อดูข้อมูลได้โดยไม่เปลี่ยนปีปัจจุบัน
+
+เปิดตอนเรียนแบบเลือกอาจารย์หลักก่อนเพิ่มหลายรายวิชา กำหนดหมายเลขและผู้สอนร่วมรายตอนเรียน ตรวจทั้ง batch ก่อนบันทึก แล้วจัดรายชื่อภายหลังจากเมนูของแต่ละตอนเรียน นักศึกษาไม่ได้สิทธิ์สอบจาก roster ที่ยังไม่ตั้งค่า คง Section IDs และประวัติสอบเดิม
+
+ผลตรวจรับทางเทคนิคผ่าน 20/20 Domain tests 258/258 และ Chromium 69/69 สองรอบบน fingerprint เดียวกัน Frontend เปิดที่ [localhost:3000](http://localhost:3000/) Backend fingerprint ตรง WP21 และงาน Backend ยัง ON_HOLD รอเจ้าของตรวจรับ [รายงาน FE-01.5](SECURELAB_FE01_5_TEACHING_ASSIGNMENT_REPORT.md) · [ผลต่อ Backend](SECURELAB_FE01_5_BACKEND_ARCHITECTURE_IMPACT.md)

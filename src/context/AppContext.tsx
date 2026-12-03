@@ -5,8 +5,10 @@ import { teacherCanManageSection } from '../services/courseState';
 import { examTimeCommandError } from '../services/examCommand';
 import { allocateEntityId } from '../services/entityIdentity';
 import { examSection, migrateExamSections, sectionIdOf } from '../services/sectionIdentity';
-import { useAcademicYear, withCalculatedStudentYear, withoutStudentYear } from '../utils/academicYear';
+import { academicSettings, initialAcademicYear, useAcademicYear, withCalculatedStudentYear, withoutStudentYear } from '../utils/academicYear';
+import { isFullAcademicYear } from '../utils/academicPeriod';
 import { reviewNewStudents } from '../services/rosterImport';
+import { reviewCourseImport, type CourseImportScope } from '../services/courseImport';
 import { createStudentMaster, studentAcademicError, studentIdentityError, studentIdentityMatches, studentRegistrationError, type StudentImportContext } from '../services/studentMaster';
 import { addCs301DemoCoTeacher } from '../data/teacherCourseDemo';
 import { RoomState, RoomAction, RoomActionResult } from '../types/rooms';
@@ -20,15 +22,16 @@ import {
   mockAuthStorageKey,
   normalizeAuthEmail, normalizeStudentCode,
 } from '../services/authState';
-import { CourseActionResult, CourseInput, CourseTerm, SectionInput } from '../types/course';
+import { CourseActionResult, CourseInput, CourseTerm, SectionInput, SectionRosterInput, TeachingAssignmentInput } from '../types/course';
+import { createTeachingAssignment } from '../services/teachingAssignment';
 import {
-  addStudentToSection as addStudentEnrollment, changeCoursePlan, courseDeleteError, coursesForStudent, coursesForTeacher,
+  addStudentToSection as addStudentEnrollment, buildCourseRecord, changeCoursePlan, configureSectionRoster, courseDeleteError, coursesForStudent, coursesForTeacher,
   enrollmentExamReferenceError,
   findSection, findStudentEnrollmentInCourse, migrateCourses,
   moveStudentBetweenSections as moveStudentEnrollment, saveCourse, saveSection, sectionDeleteError, sectionReassignmentError,
   snapshotAffectedExamRosters, studentMatchesExamSection, studentMatchesSection, validateCourseInput, validateSectionInput,
 } from '../services/courseState';
-import { openPersistence, readCollection } from '../services/browserPersistence';
+import { currentAcademicYearKey, openPersistence, planningAcademicYearKey, readCollection } from '../services/browserPersistence';
 import { upgradeDemoMajorNames, upgradeLegacyAcademicDemo } from '../services/academicDemoMigration';
 import React, { createContext, useContext, useState, useLayoutEffect, useMemo, ReactNode } from 'react';
 import {
@@ -181,8 +184,13 @@ interface AppContextType {
   updateCourse: (id: string, updates: Partial<Course>) => void;
   deleteCourse: (id: string) => boolean;
   saveCourseRecord: (input: CourseInput, id?: string) => CourseActionResult;
+  importCourses: (table: string[][], scope: CourseImportScope) => CourseActionResult & { created?: number; skipped?: number };
   saveCoursePlan: (courseId: string, term: CourseTerm, action: 'add' | 'remove') => CourseActionResult;
   saveSectionRecord: (input: SectionInput, id?: string) => CourseActionResult;
+  saveTeachingAssignment: (input: TeachingAssignmentInput) => CourseActionResult & { created?: number };
+  saveSectionRoster: (id: string, input: SectionRosterInput) => CourseActionResult;
+  planningAcademicYear: number | null;
+  saveAcademicPeriodSettings: (year: number, planningYear: number | null) => CourseActionResult;
   deleteSectionRecord: (sectionId: string) => CourseActionResult;
   setSectionStatus: (sectionId: string, status: 'active' | 'inactive') => CourseActionResult;
   addStudentToSection: (studentId: string, sectionId: string) => CourseActionResult;
@@ -240,11 +248,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
 
   const [persistence] = useState(() => {
     const store = openPersistence(localStorage);
+    academicSettings.currentAcademicYear = readCollection(localStorage, currentAcademicYearKey, initialAcademicYear);
     upgradeLegacyAcademicDemo(localStorage, store);
     upgradeDemoMajorNames(localStorage, store);
     return store;
   });
   const safeParse = <T,>(key: string, fallback: T) => readCollection(localStorage, key, fallback);
+  const [planningAcademicYear, setPlanningAcademicYear] = useState<number | null>(() => safeParse(planningAcademicYearKey, null));
 
   // Load initial from localStorage if available
   // Authentication is session-only. Always begin at the login landing page
@@ -811,6 +821,34 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     return { success: true, courseId };
   };
 
+  const importCourses = (table: string[][], scope: CourseImportScope): ReturnType<AppContextType['importCourses']> => {
+    if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return { success: false, error: 'เฉพาะผู้ดูแลระบบที่เปิดใช้งาน' };
+    try {
+      persistence.assertCurrent();
+      const rows = reviewCourseImport(table, storedCourses, academicState, scope);
+      const invalid = rows.find((row) => row.error);
+      if (invalid) return { success: false, error: `รายการ ${invalid.rowNumber} · ${invalid.error}` };
+      const ids = new Set<string>(storedCourses.map((course: Course) => course.id));
+      const created = rows.filter((row) => row.status === 'NEW_VALID').map(({ input }) => {
+        const id = allocateEntityId('crs', ids);
+        ids.add(id);
+        return buildCourseRecord(academicState, input, id);
+      });
+      if (created.length) {
+        const next = [...created, ...storedCourses];
+        try {
+          persistence.commit({ securelab_courses: JSON.stringify(next) });
+        } catch {
+          return { success: false, error: 'ยังยืนยันการบันทึกรายวิชาไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบก่อนนำเข้าอีกครั้ง' };
+        }
+        setCourses(next);
+      }
+      return { success: true, created: created.length, skipped: rows.length - created.length };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'ตรวจสอบไฟล์รายวิชาไม่สำเร็จ' };
+    }
+  };
+
   const saveCoursePlan = (courseId: string, term: CourseTerm, action: 'add' | 'remove'): CourseActionResult => {
     if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return { success: false, error: 'เฉพาะผู้ดูแลระบบที่เปิดใช้งาน' };
     try {
@@ -823,6 +861,64 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
     }
   };
 
+  const saveAcademicPeriodSettings = (year: number, planningYear: number | null): CourseActionResult => {
+    if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return { success: false, error: 'เฉพาะผู้ดูแลระบบที่เปิดใช้งาน' };
+    if (!isFullAcademicYear(year) || year >= 9999) return { success: false, error: 'กรุณาระบุปีการศึกษา พ.ศ. ที่ถูกต้อง' };
+    if (planningYear !== null && (!isFullAcademicYear(planningYear) || planningYear <= year)) {
+      return { success: false, error: 'ปีที่เปิดให้วางแผนเพิ่มเติมต้องมากกว่าปีการศึกษาปัจจุบัน' };
+    }
+    try {
+      persistence.assertCurrent();
+      persistence.commit({
+        [currentAcademicYearKey]: JSON.stringify(year),
+        [planningAcademicYearKey]: JSON.stringify(planningYear),
+      });
+      setPlanningAcademicYear(planningYear);
+      academicSettings.currentAcademicYear = year;
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : 'บันทึกปีการศึกษาไม่สำเร็จ' };
+    }
+  };
+
+  const saveTeachingAssignment = (input: TeachingAssignmentInput): ReturnType<AppContextType['saveTeachingAssignment']> => {
+    if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return { success: false, error: 'เฉพาะผู้ดูแลระบบที่เปิดใช้งาน' };
+    try {
+      persistence.assertCurrent();
+      const result = createTeachingAssignment(storedCourses, academicState, teachers, input, planningAcademicYear);
+      persistence.commit({ securelab_courses: JSON.stringify(result.courses) });
+      setCourses(result.courses);
+      showToast('เปิดตอนเรียนใหม่แล้ว', `บันทึก ${result.created} ตอนเรียน`, 'success');
+      return { success: true, created: result.created };
+    } catch (error) {
+      return { success: false, error: error instanceof Error && error.name !== 'QuotaExceededError' ? error.message : 'ยังยืนยันการบันทึกไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ' };
+    }
+  };
+
+  const commitSectionChanges = (courses: Course[], affectedIds: string[]) => {
+    const exams = snapshotAffectedExamRosters(storedExamSessions, storedCourses, students, affectedIds);
+    persistence.commit({
+      securelab_courses: JSON.stringify(courses),
+      securelab_exams: JSON.stringify(exams),
+    });
+    setCourses(courses);
+    setExamSessions(exams);
+  };
+
+  const saveSectionRoster = (id: string, input: SectionRosterInput): CourseActionResult => {
+    if (role !== 'admin' || currentAdmin?.accountStatus !== 'active') return { success: false, error: 'เฉพาะผู้ดูแลระบบที่เปิดใช้งาน' };
+    try {
+      persistence.assertCurrent();
+      const referenceError = enrollmentExamReferenceError(storedExamSessions, storedCourses, [id]);
+      if (referenceError) return { success: false, error: referenceError };
+      const next = configureSectionRoster(storedCourses, academicState, students, id, input);
+      commitSectionChanges(next, [id]);
+      return { success: true, sectionId: id };
+    } catch (error) {
+      return { success: false, error: error instanceof Error && error.name !== 'QuotaExceededError' ? error.message : 'ยังยืนยันการบันทึกรายชื่อไม่ได้ กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ' };
+    }
+  };
+
   const saveSectionRecord = (input: SectionInput, id?: string): CourseActionResult => {
     if (role !== 'admin') return { success: false, error: 'เฉพาะผู้ดูแลระบบเท่านั้น' };
     const reassignmentError = sectionReassignmentError(storedCourses, storedExamSessions, input, id);
@@ -830,22 +926,18 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
       showToast('ไม่สามารถย้ายตอนเรียนได้', reassignmentError, 'error');
       return { success: false, error: reassignmentError };
     }
-    const error = validateSectionInput(storedCourses, academicState, teachers, input, id);
+    const error = validateSectionInput(storedCourses, academicState, teachers, input, id, planningAcademicYear);
     if (error) return { success: false, error };
     let next: Course[];
     try {
       next = saveSection(storedCourses, input, id, storedExamSessions);
+      commitSectionChanges(next, id ? [id] : []);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'ไม่สามารถบันทึกตอนเรียนได้';
       showToast('ไม่สามารถย้ายตอนเรียนได้', message, 'error');
       return { success: false, error: message };
     }
     const sectionId = id || next.find((course) => course.id === input.courseId)!.sections.at(-1)!.id;
-    if (id) {
-      const exams = snapshotAffectedExamRosters(storedExamSessions, storedCourses, students, [id]);
-      setExamSessions(exams);
-    }
-    setCourses(next);
     showToast(id ? 'อัปเดตตอนเรียนแล้ว' : 'เปิดตอนเรียนใหม่แล้ว', 'บันทึกข้อมูลตอนเรียนเรียบร้อยแล้ว', 'success');
     return { success: true, sectionId };
   };
@@ -1450,8 +1542,13 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         updateCourse,
         deleteCourse,
         saveCourseRecord,
+        importCourses,
         saveCoursePlan,
         saveSectionRecord,
+        saveTeachingAssignment,
+        saveSectionRoster,
+        planningAcademicYear,
+        saveAcademicPeriodSettings,
         deleteSectionRecord,
         setSectionStatus,
         addStudentToSection,

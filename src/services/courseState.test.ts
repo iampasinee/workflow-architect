@@ -1,3 +1,7 @@
+import { academicPeriodYears } from '../utils/academicPeriod';
+import { createTeachingAssignment, nextSectionNumbers } from './teachingAssignment';
+import { configureSectionRoster, sectionRosterStatus } from './courseState';
+import { reviewCourseImport } from './courseImport';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { initialCourses, initialExamSessions, initialRooms, initialSeatAssignments, initialStudents, initialSubmissions, initialTeachers, initialViolations } from '../data/initialData';
@@ -136,7 +140,7 @@ test('primary and co-teacher validation remains enforced', () => {
 });
 
 test('cohort validation enforces active Major, admission year and course Department', () => {
-  assert.ok(validateSectionInput(courses, academic, initialTeachers, sectionInput({ cohorts: [] })));
+  assert.equal(validateSectionInput(courses, academic, initialTeachers, sectionInput({ cohorts: [], rosterStatus: 'pending' })), undefined);
   assert.ok(validateSectionInput(courses, academic, initialTeachers, sectionInput({ cohorts: [{ majorId: 'missing', admissionYear: 2567 }] })));
   assert.ok(validateSectionInput(courses, academic, initialTeachers, sectionInput({ cohorts: [{ majorId: baseMajor.id, admissionYear: 2570 }] })));
   const mismatchedGroup = academic.classGroups.find((group) => group.majorId !== baseMajor.id);
@@ -530,14 +534,14 @@ test('canonical relationship survives renumbering and rejects missing or foreign
 });
 
 test('Student period and Wizard option use the resolved Section period without a guessed fallback', () => {
-  assert.equal(formatSectionAcademicPeriod(identityCourse.sections[0]), 'ภาคการศึกษา 1 / ปีการศึกษา 2568');
-  assert.equal(formatSectionAcademicPeriod(identityCourse.sections[2]), 'ภาคการศึกษา 2 / ปีการศึกษา 2569');
+  assert.equal(formatSectionAcademicPeriod(identityCourse.sections[0]), 'ภาคเรียนที่ 1 / ปีการศึกษา 2568');
+  assert.equal(formatSectionAcademicPeriod(identityCourse.sections[2]), 'ภาคเรียนที่ 2 / ปีการศึกษา 2569');
   assert.equal(formatSectionAcademicPeriod({ ...identityCourse.sections[0], semester: 'summer' }), 'ภาคฤดูร้อน / ปีการศึกษา 2568');
   assert.equal(formatSectionAcademicPeriod(undefined), undefined);
   assert.equal(formatSectionAcademicPeriod(examSection({ ...identityExam, sectionId: 'missing' }, [identityCourse])), undefined);
   const labels = identityCourse.sections.map(formatSectionOption);
   assert.equal(new Set(labels).size, 3);
-  assert.ok(labels[0].includes('ตอนเรียน 1 | ภาคการศึกษา 1 / ปีการศึกษา 2568'));
+  assert.ok(labels[0].includes('ตอนเรียน 1 | ภาคเรียนที่ 1 / ปีการศึกษา 2568'));
   assert.ok(labels.every((label) => !label.includes(' ? ')));
 });
 
@@ -678,4 +682,129 @@ test('fresh Course and resolved Exam seeds retain valid academic, roster and his
     assert.ok(exams.some((exam) => exam.id === record.examId));
     assert.ok(students.some((student) => student.id === record.studentId));
   }
+});
+
+test('Course CSV shares catalog normalization and treats matching inactive records as existing', () => {
+  const academic = createInitialAcademicState();
+  const catalog = migrateCourses(initialCourses, academic);
+  const existing = { ...catalog[0], status: 'inactive' as const };
+  const scope = { facultyId: existing.facultyId!, departmentId: existing.departmentId! };
+  const rows = reviewCourseImport([
+    ['courseCode', 'courseName'],
+    [existing.courseCode.toLowerCase(), existing.courseName],
+    [' 00140 ', 'ชื่อรายวิชา'],
+    ['00140', ' ชื่อรายวิชา '],
+  ], [existing], academic, scope);
+  assert.deepEqual(rows.map((row) => row.status), ['EXISTING_MATCH', 'NEW_VALID', 'DUPLICATE_IN_FILE']);
+  assert.equal(rows[1].input.code, '00140');
+  assert.equal(existing.status, 'inactive');
+});
+
+test('Course CSV rejects ambiguous, invalid, conflicting and unowned rows', () => {
+  const academic = createInitialAcademicState();
+  const existing = migrateCourses(initialCourses, academic)[0];
+  const scope = { facultyId: existing.facultyId!, departmentId: existing.departmentId! };
+  const headers = ['courseCode', 'courseName'];
+  assert.throws(() => reviewCourseImport([['courseCode', 'courseCode'], ['A', 'B']], [], academic, scope), /หัวคอลัมน์/);
+  assert.throws(() => reviewCourseImport([headers], [], academic, scope), /ไม่มีข้อมูล/);
+  const ambiguous = { ...existing, id: 'ambiguous' };
+  const rows = reviewCourseImport([
+    headers, [existing.courseCode, existing.courseName], ['z', 'First'], [' Z ', 'Second'],
+    ['**', 'Invalid'], ['A'], ['B', ''], ['C', 'valid'],
+  ], [existing, ambiguous], academic, scope);
+  assert.deepEqual(rows.map((row) => row.status), ['CONFLICT', 'CONFLICT', 'CONFLICT', 'INVALID', 'INVALID', 'INVALID', 'NEW_VALID']);
+  const inactiveAcademic: typeof academic = {
+    ...academic, faculties: academic.faculties.map((faculty) => ({ ...faculty, status: 'inactive' })),
+  };
+  const [inactive] = reviewCourseImport([headers, ['A', 'Valid']], [], inactiveAcademic, scope);
+  assert.equal(inactive.status, 'INVALID');
+  assert.match(inactive.error!, /เปิดใช้งาน/);
+});
+
+test('Faculty-only imports preserve a matching Department Course and reject codes globally', () => {
+  const existing = { ...courses[0], status: 'inactive' as const };
+  const newFaculty = { ...academic.faculties[0], id: 'second-faculty', code: 'OTH', name: 'คณะทดสอบ' };
+  const state = { ...academic, faculties: [...academic.faculties, newFaculty] };
+  const table = [['courseCode', 'courseName'], [existing.courseCode, existing.courseName]];
+  assert.equal(reviewCourseImport(table, [existing], state, { facultyId: existing.facultyId! })[0].status, 'EXISTING_MATCH');
+  assert.equal(reviewCourseImport(table, [existing], state, { facultyId: newFaculty.id })[0].status, 'CONFLICT');
+  const input = { code: '00155', name: 'รายวิชาใหม่', facultyId: newFaculty.id, status: 'active' as const };
+  assert.equal(validateCourseInput([existing], state, input), undefined);
+  assert.match(validateCourseInput([existing], state, { ...input, departmentId: existing.departmentId })!, /สัมพันธ์กับคณะ/);
+  const created = saveCourse([existing], state, input);
+  assert.equal(created[0].departmentId, undefined);
+  assert.deepEqual(migrateCourses(created, state)[0], created[0]);
+  assert.equal(created[1].departmentId, existing.departmentId);
+});
+
+test('period options use canonical year and persisted terms, and both domain commands reject unsupported semesters', () => {
+  const legacy = { ...courses[0], plannedTerms: [{ academicYear: 2555, semester: 2 as const }] };
+  assert.deepEqual(academicPeriodYears([legacy], 2571).slice(0, 2), [2572, 2571]);
+  assert.ok(academicPeriodYears([legacy], 2571).includes(2555));
+  const raw = sectionInput({ academicYear: 2570, semester: 3 as 1, cohorts: [], rosterStatus: 'pending' });
+  assert.match(validateSectionInput(courses, academic, initialTeachers, raw)!, /ภาคการศึกษา/);
+  assert.throws(() => changeCoursePlan(courses, raw.courseId, raw, 'add'), /ภาคการศึกษา/);
+  assert.equal(validateSectionInput(courses, academic, initialTeachers, { ...raw, semester: 'summer' }), undefined);
+});
+
+test('batch assignment rejects invalid Courses, Teachers and repeated numbers without mutating Catalog', () => {
+  const before = JSON.stringify(courses);
+  const term = { academicYear: 2569, semester: 1 as const };
+  const numbers = nextSectionNumbers(courses[0], term, 2);
+  assert.deepEqual(numbers, [3, 4]);
+  const batch = { ...term, primaryTeacherId: 'tch_0001', courses: [{
+    courseId: courses[0].id, sections: numbers.map((sectionNumber) => ({ sectionNumber, coTeacherIds: ['tch_0002'] })),
+  }] };
+  assert.throws(() => createTeachingAssignment(courses, academic, initialTeachers, {
+    ...batch, courses: [{ ...batch.courses[0], sections: [...batch.courses[0].sections, batch.courses[0].sections[0]] }],
+  }), /หมายเลขตอนเรียนซ้ำ/);
+  assert.throws(() => createTeachingAssignment(courses, academic, initialTeachers, { ...batch, primaryTeacherId: 'tch_0002' }), /คนละบัญชี/);
+  assert.throws(() => createTeachingAssignment(courses, academic, initialTeachers, { ...batch, primaryTeacherId: 'missing' }), /ผู้สอนหลัก/);
+  const inactive = [{ ...courses[0], status: 'inactive' as const }, ...courses.slice(1)];
+  assert.throws(() => createTeachingAssignment(inactive, academic, initialTeachers, batch), /ปิดใช้งาน/);
+  const added = createTeachingAssignment(courses, academic, initialTeachers, batch);
+  assert.equal(added.created, 2);
+  assert.deepEqual(added.courses[0].sections.slice(0, courses[0].sections.length), courses[0].sections);
+  assert.equal(JSON.stringify(courses), before);
+});
+
+test('explicit pending Section denies current and snapshot eligibility and can be configured empty then populated', () => {
+  const course = { ...courses[0], id: 'roster-course', sections: [], departmentId: undefined, department: '' };
+  const { courses: pending } = createTeachingAssignment([course], academic, initialTeachers, {
+    academicYear: 2569, semester: 1, primaryTeacherId: 'tch_0001',
+    courses: [{ courseId: course.id, sections: [{ sectionNumber: 1, coTeacherIds: [] }] }],
+  });
+  const section = pending[0].sections[0];
+  const student = initialStudents[0];
+  const exam = { ...initialExamSessions[0], courseId: course.id, sectionId: section.id, status: 'completed' as const, eligibleStudentIds: [student.id] };
+  assert.equal(sectionRosterStatus(section), 'pending');
+  assert.equal(studentMatchesExamSection(student, exam, section), false);
+  assert.deepEqual(coursesForStudent(pending, student, [exam]), []);
+  assert.equal(coursesForTeacher(pending, 'tch_0001').length, 1);
+  const scoped = { cohorts: [], includedStudentIds: [], excludedStudentIds: [] };
+  const empty = configureSectionRoster(pending, academic, initialStudents, section.id!, scoped);
+  assert.equal(sectionRosterStatus(empty[0].sections[0]), 'configured');
+  assert.equal(sectionStudentCount(initialStudents, empty[0].sections[0]), 0);
+  const populated = configureSectionRoster(empty, academic, initialStudents, section.id!, { ...scoped, includedStudentIds: [student.id] });
+  assert.equal(sectionStudentCount(initialStudents, populated[0].sections[0]), 1);
+  assert.equal(coursesForStudent(populated, student).length, 1);
+  const excluded = configureSectionRoster(populated, academic, initialStudents, section.id!, {
+    ...scoped, cohorts: [{ majorId: student.majorId!, admissionYear: student.admissionYear! }], excludedStudentIds: [student.id],
+  });
+  assert.equal(studentMatchesSection(student, excluded[0].sections[0]), false);
+});
+
+test('roster compatibility infers evidence, retains unknown legacy terms and preserves frozen exam IDs and membership', () => {
+  const original = courses[0].sections[0];
+  const historical = { ...original, rosterStatus: undefined, semester: 'legacy-period', groupIds: ['unknown-group'], cohorts: [], includedStudentIds: [], excludedStudentIds: [] };
+  const legacy = { ...courses[0], sections: [historical] };
+  const migrated = migrateCourses([legacy], academic);
+  assert.deepEqual(migrateCourses(migrated, academic), migrated);
+  const section = migrated[0].sections[0];
+  assert.equal(section.semester, 'legacy-period');
+  assert.deepEqual(section.groupIds, ['unknown-group']);
+  assert.equal(sectionRosterStatus(section), 'pending');
+  assert.equal(sectionRosterStatus({ ...original, rosterStatus: undefined }), 'configured');
+  const exam = { ...initialExamSessions[0], courseId: legacy.id, sectionId: section.id, status: 'completed' as const, eligibleStudentIds: [initialStudents[0].id] };
+  assert.equal(studentMatchesExamSection(initialStudents[0], exam, section, new Date('2090-01-01')), true);
 });

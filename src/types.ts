@@ -171,6 +171,7 @@ export interface Section {
   coTeacherIds?: string[];
   /** Canonical student targeting for a section. */
   cohorts?: SectionCohort[];
+  rosterStatus?: 'pending' | 'configured';
   /** Individual exceptions to the cohort roster; Student master data stays unchanged. */
   includedStudentIds?: string[];
   excludedStudentIds?: string[];

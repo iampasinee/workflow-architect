@@ -1,3 +1,4 @@
+import { configureOneCohort, createOneSection, openingDialog } from './teachingAssignmentSupport';
 import { expect, test, type Page } from '@playwright/test';
 import { initialStudents } from '../src/data/initialData';
 import type { Course, Student } from '../src/types';
@@ -271,14 +272,12 @@ test('catalog, planned offering, Section, term filters and Teacher projection wo
   await expect(offeringRow).toContainText('วางแผนเปิดสอน');
   await expect(offeringRow).toContainText('0 ท่าน');
   await offeringRow.getByRole('button', { name: 'เพิ่มตอนเรียน' }).click();
-  const editor = page.getByRole('dialog', { name: /เปิดตอนเรียนใหม่/ });
+  const editor = openingDialog(page);
   await expect(editor.getByLabel(/ปีการศึกษา/)).toHaveValue('2568');
   await expect(editor.getByLabel(/ภาคการศึกษา/)).toHaveValue('summer');
-  await editor.getByLabel(/อาจารย์ผู้สอนหลัก/).selectOption('tch_0001');
-  await editor.getByRole('checkbox', { name: 'INET-DE-RA', exact: true }).check();
-  await editor.getByRole('button', { name: 'เปิดตอนเรียน', exact: true }).click();
+  await createOneSection(editor);
   await expect(offeringRow).toContainText('1 ท่าน');
-  await offeringRow.getByRole('button', { name: 'ดูตอนเรียน' }).click();
+  await configureOneCohort(page, 'FE01TEST', 'INET-DE-RA');
   const row = page.getByRole('row').filter({ hasText: 'FE01TEST' });
   await expect(row).toContainText('ภาคฤดูร้อน / 2568');
   await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('1');
@@ -336,3 +335,58 @@ test('stale import confirmation keeps an externally added Master then reports a 
   const stored = (await readStored<Student[]>(page, 'securelab_students')).filter((record) => record.studentCode === code);
   expect(stored.map((record) => record.id)).toEqual([otherTabRecord.id]);
 });
+
+for (const extension of ['csv', 'xlsx', 'pdf']) {
+  test(`mixed Student ${extension} skips existing active, suspended and inactive Masters and preserves their accounts`, async ({ page }) => {
+    test.setTimeout(55_000);
+    await page.setViewportSize({ width: 1280, height: 960 });
+    const masters = [
+      { suffix: 1, fullName: 'Suspended Demo', accountStatus: 'suspended' },
+      { suffix: 2, fullName: 'Inactive Demo', accountStatus: 'inactive' },
+      { suffix: 3, fullName: 'Active Demo', accountStatus: 'active' },
+    ].map(({ suffix, fullName, accountStatus }) => {
+      const studentCode = `670000001400${suffix}`;
+      const [firstName, lastName] = fullName.split(' ');
+      return { ...existing, id: `fe014-student-${suffix}`, studentCode, fullName, firstName, lastName, accountStatus, email: `s${studentCode}@email.kmutnb.ac.th` };
+    });
+    await page.addInitScript((students) => {
+      if (!localStorage.getItem('securelab_students')) localStorage.setItem('securelab_students', JSON.stringify(students));
+    }, [...initialStudents, ...masters]);
+    await studentsPage(page);
+    const before = await readStored<Student[]>(page, 'securelab_students');
+    const accounts = await readStored<MockAuthUser[]>(page, 'securelab_mock_auth_users_v1');
+    const newCode = '6700000014004';
+    const newRow = `${newCode},s${newCode}@email.kmutnb.ac.th,New Demo`;
+    const file = extension === 'csv' ? csv([
+      `1,67-000000-1400-1,${masters[0].email.toUpperCase()},Suspended Demo`,
+      `2,${masters[1].studentCode},${masters[1].email},Inactive Demo`,
+      `3,${masters[2].studentCode},${masters[2].email},Active Demo`,
+      `4,${newRow}`, `5,${newRow}`,
+    ]) : `e2e/fixtures/student-mixed.${extension}`;
+    const dialog = await openImport(page);
+    await dialog.getByLabel('เลือกไฟล์นำเข้านักศึกษา').setInputFiles(file);
+    await expect(dialog.getByRole('cell', { name: 'มีข้อมูลตรงกันในระบบ', exact: true })).toHaveCount(3, { timeout: 18_000 });
+    await expect(dialog.getByRole('cell', { name: 'แถวซ้ำในไฟล์', exact: true })).toHaveCount(1);
+    await dialog.screenshot({ path: test.info().outputPath(`student-mixed-${extension}.png`) });
+    await dialog.getByRole('button', { name: 'ยืนยันเพิ่มนักศึกษา 1 คน' }).click();
+    await expect(page.getByText('เพิ่ม 1 คน · ข้าม 4 แถว')).toBeVisible();
+    const after = await readStored<Student[]>(page, 'securelab_students');
+    expect(after).toHaveLength(before.length + 1);
+    expect(after.filter((student) => student.studentCode !== newCode)).toEqual(before);
+    expect(after.find((student) => student.studentCode === newCode)).toMatchObject({ fullName: 'New Demo', majorId: 'program_inet', admissionYear: 2567 });
+    await studentsPage(page);
+    expect(await readStored<Student[]>(page, 'securelab_students')).toEqual(after);
+    const repeat = await openImport(page);
+    await repeat.getByLabel('เลือกไฟล์นำเข้านักศึกษา').setInputFiles(file);
+    await expect(repeat.getByRole('cell', { name: 'มีข้อมูลตรงกันในระบบ', exact: true })).toHaveCount(4, { timeout: 18_000 });
+    await repeat.getByRole('button', { name: 'ยืนยันผลตรวจรายชื่อ' }).click();
+    await expect(page.getByText('เพิ่ม 0 คน · ข้าม 5 แถว')).toBeVisible();
+    expect(await readStored<Student[]>(page, 'securelab_students')).toEqual(after);
+    const accountsAfter = await readStored<MockAuthUser[]>(page, 'securelab_mock_auth_users_v1');
+    const created = after.find((student) => student.studentCode === newCode)!;
+    expect(accountsAfter.filter((account) => account.subjectId !== created.id)).toEqual(accounts);
+    expect(accountsAfter.filter((account) => account.subjectId === created.id)).toEqual([
+      expect.objectContaining({ registered: false, faceEnrollmentStatus: 'not_started' }),
+    ]);
+  });
+}

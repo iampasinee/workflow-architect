@@ -1,11 +1,15 @@
+import { isFullAcademicYear } from '../utils/academicPeriod';
+
 /** Existing per-collection keys remain readable by legacy clients. Only one editing tab is supported. */
 export const journalKey = 'securelab_pending_commit_v1';
+export const currentAcademicYearKey = 'securelab_current_academic_year';
+export const planningAcademicYearKey = 'securelab_planning_academic_year';
 const keys = [
   'academic_state', 'academic_schema_version', 'academic_mock_students_v1', 'students', 'teachers',
   'admins', 'mock_auth_users_v1', 'room_state', 'courses', 'cs301_teacher_demo_v1', 'exams',
   'seat_assignments', 'submissions', 'demo_submission_attempts_v1', 'violations', 'security_rules',
   'audit_log', 'language', 'migration_originals_v1',
-].map((suffix) => 'securelab_' + suffix);
+].map((suffix) => 'securelab_' + suffix).concat(currentAcademicYearKey, planningAcademicYearKey);
 
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -31,6 +35,14 @@ export function readCollection<T>(storage: Pick<Storage, 'getItem'>, key: string
   if (raw === null) return fallback;
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return invalid(key); }
+  if (key === currentAcademicYearKey) {
+    if (!isFullAcademicYear(value) || value >= 9999) return invalid(key);
+    return value as T;
+  }
+  if (key === planningAcademicYearKey) {
+    if (value !== null && !isFullAcademicYear(value)) return invalid(key);
+    return value as T;
+  }
   if (key === 'securelab_audit_log') {
     for (const event of Array.isArray(value) ? value : [value]) {
       if (isRecord(event) && event.provenance === 'frontend') {
@@ -96,8 +108,10 @@ export function readCollection<T>(storage: Pick<Storage, 'getItem'>, key: string
           for (const term of terms) {
             const year = term.academicYear;
             const termKey = `${year}:${term.semester}`;
-            if (typeof year !== 'number' || !Number.isSafeInteger(year) || year < 2500 || year > 2599 ||
-                ![1, 2, 'summer'].includes(term.semester as number | string) || unique.has(termKey)) invalid(key + '.plannedTerms');
+            const storedSemester = term.semester;
+            // Retain unsupported historical values as evidence; new commands accept only the canonical semesters.
+            if (!isFullAcademicYear(year) || !(Number.isSafeInteger(storedSemester) ||
+                (typeof storedSemester === 'string' && storedSemester.trim())) || unique.has(termKey)) invalid(key + '.plannedTerms');
             unique.add(termKey);
           }
         }
@@ -109,6 +123,7 @@ export function readCollection<T>(storage: Pick<Storage, 'getItem'>, key: string
             if (typeof section.id !== 'string' || !section.id || sectionIds.has(section.id)) invalid(key);
             sectionIds.add(String(section.id));
           }
+          if (section.rosterStatus !== undefined && section.rosterStatus !== 'pending' && section.rosterStatus !== 'configured') invalid(key);
           if (section.cohorts !== undefined) {
             for (const cohort of recordList(section.cohorts, key, ['majorId'], false)) {
               if (!Number.isSafeInteger(cohort.admissionYear) || (cohort.classGroupIds !== undefined &&
@@ -172,7 +187,13 @@ export function openPersistence(storage: Storage) {
   if (version !== null && !/^[1-7]$/.test(version)) invalid('securelab_academic_schema_version');
   let firstCommit = true;
   const original = new Map(keys.map((key) => [key, storage.getItem(key)]));
+  const assertCurrent = () => {
+    if (storage.getItem(journalKey) !== null || keys.some((key) => storage.getItem(key) !== original.get(key))) {
+      throw new PersistenceError('ข้อมูลในแท็บอื่นเปลี่ยนแล้ว กรุณาโหลดหน้าใหม่');
+    }
+  };
   return {
+    assertCurrent,
     commit(values: Record<string, string>) {
       const writes = Object.fromEntries(Object.entries(values).filter(([key, value]) => original.get(key) !== value));
       // Keep the source bytes of normalized legacy collections once, before the first migration write.
@@ -184,9 +205,7 @@ export function openPersistence(storage: Storage) {
       }
       firstCommit = false;
       if (!Object.keys(writes).length) return;
-      if (storage.getItem(journalKey) !== null || keys.some((key) => storage.getItem(key) !== original.get(key))) {
-        throw new PersistenceError('ข้อมูลในแท็บอื่นเปลี่ยนแล้ว กรุณาโหลดหน้าใหม่');
-      }
+      assertCurrent();
       if (Object.keys(writes).some((key) => !keys.includes(key))) invalid(journalKey);
       storage.setItem(journalKey, JSON.stringify(writes));
       apply(writes);

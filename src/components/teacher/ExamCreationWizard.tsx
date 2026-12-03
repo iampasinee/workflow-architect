@@ -1,3 +1,4 @@
+import { formatSemester } from '../../utils/academicPeriod';
 import { formatSectionOption, sectionIdOf } from '../../services/sectionIdentity';
 import React, { useMemo, useState } from 'react';
 import {
@@ -401,7 +402,7 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
           </div>
           <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs text-gray-600">
             <span className="font-semibold text-gray-800">ภาคการศึกษา / ปีการศึกษา</span>
-            <p className="mt-2">{selectedSection ? `ภาคการศึกษา ${selectedSection.semester} / ${selectedSection.academicYear}` : 'เลือก Section เพื่อแสดงข้อมูล'}</p>
+            <p className="mt-2">{selectedSection ? `${formatSemester(selectedSection.semester)} / ${selectedSection.academicYear}` : 'เลือก Section เพื่อแสดงข้อมูล'}</p>
             <p className="mt-1 text-[11px] text-gray-400">อ่านจากข้อมูล Section และแก้ไขจากหน้านี้ไม่ได้</p>
           </div>
         </div>

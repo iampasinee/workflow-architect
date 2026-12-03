@@ -1,3 +1,4 @@
+import { formatSemester } from '../../utils/academicPeriod';
 import { examTypeLabels, getExamQuestionCount } from '../../services/examWizard';
 import React from 'react';
 import { ArrowLeft, Edit2, FileText, Globe2, Laptop, ShieldCheck, Users, WifiOff } from 'lucide-react';
@@ -48,7 +49,6 @@ const formatDate = (date: string) => {
   return Number.isNaN(parsed.getTime()) ? shown(date) : parsed.toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
 };
 
-const formatSemester = (semester: Course['sections'][number]['semester']) => semester === undefined || semester === null || semester === '' ? emptyValue : semester === 'summer' ? 'ภาคฤดูร้อน' : `ภาคการศึกษาที่ ${semester}`;
 
 const commonPolicyLabels: Array<[keyof ExamPolicy['common'], string]> = [
   ['requireRegisteredDevice', 'บังคับใช้เครื่องที่ลงทะเบียน'],

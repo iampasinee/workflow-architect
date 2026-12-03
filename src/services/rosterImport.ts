@@ -2,6 +2,7 @@ import type { Student } from '../types';
 import type { AcademicState } from '../types/academic';
 import type { MockAuthUser } from '../types/auth';
 import { normalizeAuthEmail, normalizeStudentCode, parseStudentUniversityEmail } from './authState';
+import { maxImportFileBytes, readCsvFile } from './csvImport';
 import { normalizeStudentName, studentAcademicError, studentIdentityError, type StudentImportContext } from './studentMaster';
 
 export const rosterHeader = ['ลำดับ', 'เลขประจำตัวนักศึกษา', 'อีเมล', 'ชื่อ - สกุล'];
@@ -110,14 +111,9 @@ export function reviewNewStudents(
 }
 
 export async function readRosterFile(file: File): Promise<string[][]> {
-  if (file.size > 10 * 1024 * 1024) throw new Error('กรุณาเลือกไฟล์ไม่เกิน 10 MB');
+  if (file.size > maxImportFileBytes) throw new Error('กรุณาเลือกไฟล์ไม่เกิน 10 MB');
   const extension = file.name.split('.').pop()?.toLowerCase();
-  if (extension === 'csv') {
-    const { parse } = await import('papaparse');
-    const result = parse<string[]>(await file.text(), { delimiter: ',', skipEmptyLines: 'greedy' });
-    if (result.errors.length) throw new Error('อ่าน CSV ไม่สำเร็จ กรุณาตรวจสอบเครื่องหมายคำพูดและคอลัมน์');
-    return result.data;
-  }
+  if (extension === 'csv') return readCsvFile(file);
   if (extension === 'xlsx') {
     const { readSheet } = await import('read-excel-file/browser');
     try {

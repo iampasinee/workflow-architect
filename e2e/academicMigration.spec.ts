@@ -68,9 +68,14 @@ test('v5 browser snapshot converges on the exact fresh academic catalog and pres
   const registered = accounts.find((r) => r.id === 'auth_student_registered');
   const baseline = JSON.parse(preFe01.securelab_mock_auth_users_v1).find((record: MockAuthUser) => record.id === 'auth_student_registered');
   expect(registered).toEqual({ ...baseline, email: 's6710123457@email.kmutnb.ac.th' });
-  for (const key of ['securelab_exams', 'securelab_seat_assignments', 'securelab_submissions', 'securelab_violations', 'securelab_courses'] as const) {
+  for (const key of ['securelab_exams', 'securelab_seat_assignments', 'securelab_submissions', 'securelab_violations'] as const) {
     expect(await readStored(page, key)).toEqual(JSON.parse(preFe01[key]));
   }
+  const expectedCourses = (JSON.parse(preFe01.securelab_courses) as import('../src/types').Course[]).map((course) => ({
+    ...course,
+    sections: course.sections.map((section) => ({ ...section, rosterStatus: 'configured' })),
+  }));
+  expect(await readStored(page, 'securelab_courses')).toEqual(expectedCourses);
   const state = await readStored(page, keys.academic);
   await page.reload();
   await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click();
@@ -82,6 +87,7 @@ test('v5 browser snapshot converges on the exact fresh academic catalog and pres
   await expect(page.getByText('ขั้นตอนที่ 3 จาก 4', { exact: false })).toBeVisible();
   expect(await readStored(page, keys.academic)).toEqual(state);
   expect(await readStored(page, keys.students)).toEqual(students);
+  expect(await readStored(page, 'securelab_courses')).toEqual(expectedCourses);
 
   await page.goto('/');
   await page.getByRole('button', { name: 'ลงทะเบียน', exact: true }).click();

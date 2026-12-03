@@ -1,3 +1,4 @@
+import { advanceOpening, openSectionRowAction, openingDialog, selectPrimaryTeacher } from './teachingAssignmentSupport';
 import { expect, test } from '@playwright/test';
 import { installFixture, readStored } from './fixtures';
 import type { Course } from '../src/types';
@@ -22,8 +23,8 @@ test('Admin renders existing Students and guards referenced Course and Section d
   await expect(dialog.getByRole('button', { name: 'ยืนยัน', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'ปิด', exact: true }).click();
   await page.getByRole('tab', { name: /ตอนเรียน/ }).click();
-  const row = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ภาคที่ 1 / 2569' }).filter({ hasText: 'ตอนเรียนที่ 1' });
-  await row.getByRole('button', { name: 'ลบ', exact: true }).click();
+  const row = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ภาคเรียนที่ 1 / 2569' }).filter({ hasText: 'ตอนเรียนที่ 1' });
+  await openSectionRowAction(page, row, 'ลบ');
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'ยืนยัน', exact: true })).toHaveCount(0);
   expect(await readStored<Course[]>(page, 'securelab_courses')).toEqual(before);
@@ -65,7 +66,7 @@ test('Admin rejects duplicate period Section and overlapping cohort without pers
   await page.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' }).getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
   await page.getByRole('tab', { name: /ตอนเรียน/ }).click();
   await page.getByPlaceholder('ค้นหาด้วยรหัสวิชา หรือชื่อวิชา...').fill('CS301');
-  await page.getByRole('row').filter({ hasText: 'ตอนเรียนที่ 9' }).getByRole('button', { name: 'แก้ไข' }).click();
+  await openSectionRowAction(page, page.getByRole('row').filter({ hasText: 'ตอนเรียนที่ 9' }), 'แก้ไข');
   const dialog = page.getByRole('dialog', { name: 'แก้ไขตอนเรียน' });
   const before = await readStored(page, 'securelab_courses');
   await dialog.getByLabel(/ภาคการศึกษา/).selectOption('1');
@@ -159,10 +160,16 @@ test('Admin New Section form rejects the existing composite key without writing'
   await page.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' }).getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
   await page.getByPlaceholder('ค้นหาด้วยรหัสวิชา หรือชื่อวิชา...').fill('CS301');
   await page.getByRole('row').filter({ hasText: 'CS301' }).getByRole('button', { name: 'เปิดตอนเรียน', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'เปิดตอนเรียนใหม่ (New Section)' });
+  const dialog = openingDialog(page);
   const before = await readStored(page, 'securelab_courses');
-  await dialog.getByLabel(/หมายเลขตอนเรียน/).fill('1');
-  await dialog.getByRole('button', { name: 'เปิดตอนเรียน', exact: true }).click();
+  await advanceOpening(dialog);
+  await selectPrimaryTeacher(dialog);
+  await advanceOpening(dialog);
+  await advanceOpening(dialog);
+  await dialog.getByLabel('หมายเลขตอนเรียน CS301 รายการ 1').fill('1');
+  await advanceOpening(dialog);
+  await advanceOpening(dialog);
+  await expect(dialog.getByRole('button', { name: 'ยืนยันเปิด 1 ตอนเรียน' })).toBeDisabled();
   await expect(dialog.getByRole('alert')).toContainText('รายวิชานี้มีตอนเรียนดังกล่าว');
   expect(await readStored(page, 'securelab_courses')).toEqual(before);
 });

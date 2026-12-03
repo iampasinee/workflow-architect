@@ -10,7 +10,7 @@ async function openStudentRules(page: import('@playwright/test').Page) {
 }
 
 for (const period of [
-  { sectionId: 'fixture-section-period-2', sectionNo: '1', expected: 'ภาคการศึกษา 2 / ปีการศึกษา 2568' },
+  { sectionId: 'fixture-section-period-2', sectionNo: '1', expected: 'ภาคเรียนที่ 2 / ปีการศึกษา 2568' },
   { sectionId: 'fixture-section-unreferenced', sectionNo: '9', expected: 'ภาคฤดูร้อน / ปีการศึกษา 2569' },
 ]) {
   test(`Student Rules shows canonical ${period.sectionId} academic period`, async ({ page }) => {

@@ -1,3 +1,4 @@
+import { openSectionRowAction } from './teachingAssignmentSupport';
 import { expect, test } from '@playwright/test';
 import type { Course, ExamSession, SeatAssignment, Submission } from '../src/types';
 import { installFixture, readStored } from './fixtures';
@@ -15,9 +16,9 @@ for (const status of ['upcoming', 'in_progress', 'completed'] as const) {
     await openAdminCourses(page);
     await expect.poll(async () => (await readStored<ExamSession[]>(page, 'securelab_exams'))?.length).toBe(exams.length);
     await page.getByPlaceholder('ค้นหาด้วยรหัสวิชา หรือชื่อวิชา...').fill('CS301');
-    const row = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ภาคที่ 1 / 2569' }).filter({ hasText: 'ตอนเรียนที่ 1' });
+    const row = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ภาคเรียนที่ 1 / 2569' }).filter({ hasText: 'ตอนเรียนที่ 1' });
     await expect(row).toHaveCount(1);
-    await row.getByRole('button', { name: 'แก้ไข' }).click();
+    await openSectionRowAction(page, row, 'แก้ไข');
     const dialog = page.getByRole('dialog', { name: 'แก้ไขตอนเรียน' });
     const before = {
       courses: await readStored<Course[]>(page, 'securelab_courses'),
@@ -44,7 +45,7 @@ test('Admin can move unreferenced Section and edit within its Course', async ({ 
   await page.getByPlaceholder('ค้นหาด้วยรหัสวิชา หรือชื่อวิชา...').fill('CS301');
   const row = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ตอนเรียนที่ 9' });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: 'แก้ไข' }).click();
+  await openSectionRowAction(page, row, 'แก้ไข');
   const dialog = page.getByRole('dialog', { name: 'แก้ไขตอนเรียน' });
   await dialog.getByLabel(/หมายเลขตอนเรียน/).fill('10');
   await dialog.getByRole('button', { name: 'เปิดตอนเรียน' }).click();
@@ -53,7 +54,7 @@ test('Admin can move unreferenced Section and edit within its Course', async ({ 
   expect(courses[0].sections.find((section) => section.id === 'fixture-section-unreferenced')?.sectionNo).toBe('10');
   await page.getByPlaceholder('ค้นหาด้วยรหัสวิชา หรือชื่อวิชา...').fill('CS301');
   const updated = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ตอนเรียนที่ 10' });
-  await updated.getByRole('button', { name: 'แก้ไข' }).click();
+  await openSectionRowAction(page, updated, 'แก้ไข');
   await dialog.getByLabel(/รายวิชา \(Course\)/).selectOption('fixture-course-target');
   await dialog.getByLabel('ทั้งหมดในปีที่เข้าศึกษา').first().check();
   await dialog.getByRole('button', { name: 'เปิดตอนเรียน' }).click();

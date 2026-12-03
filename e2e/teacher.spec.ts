@@ -15,8 +15,8 @@ test('Teacher wizard distinguishes same-number Sections and stores the chosen st
   await expect(page.getByLabel('รายวิชา *').locator('option', { hasText: 'QA998' })).toHaveCount(0);
   const sectionSelect = page.getByLabel('Section *');
   const options = await sectionSelect.locator('option').allTextContents();
-  expect(options).toContain('ตอนเรียน 1 | ภาคการศึกษา 1 / ปีการศึกษา 2569');
-  expect(options).toContain('ตอนเรียน 1 | ภาคการศึกษา 2 / ปีการศึกษา 2568');
+  expect(options).toContain('ตอนเรียน 1 | ภาคเรียนที่ 1 / ปีการศึกษา 2569');
+  expect(options).toContain('ตอนเรียน 1 | ภาคเรียนที่ 2 / ปีการศึกษา 2568');
   expect(options.every((option) => !option.includes(' ? '))).toBe(true);
   await sectionSelect.selectOption('fixture-section-period-2');
   await page.getByRole('button', { name: 'บันทึกร่าง' }).click();
