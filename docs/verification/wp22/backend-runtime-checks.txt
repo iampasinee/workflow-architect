@@ -1,0 +1,8 @@
+﻿backend-run-1.log: ..............PostgreSQL stopped: readiness 503 in 3.000s; liveness 200
+backend-run-1.log: .Named volume securelab-wp21-qual-c97038be_pgdata: synthetic row present after database container recreation
+backend-run-1.log: .API graceful shutdown confirmed in Uvicorn logs
+backend-run-1.log: 32 passed, 1 warning in 26.30s
+backend-run-2.log: ..............PostgreSQL stopped: readiness 503 in 3.000s; liveness 200
+backend-run-2.log: .Named volume securelab-wp21-qual-c97038be_pgdata: synthetic row present after database container recreation
+backend-run-2.log: .API graceful shutdown confirmed in Uvicorn logs
+backend-run-2.log: 32 passed, 1 warning in 25.91s

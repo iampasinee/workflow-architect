@@ -26,6 +26,7 @@ import { Badge, ExamSubmissionStatusBadge } from '../common/Badge';
 import { Modal } from '../common/Modal';
 import { ExamSession, ExamSessionStatus, Student, Violation, StudentExamStatus } from '../../types';
 import { ExamActivityReport } from './ExamActivityReport';
+import { SeatAssignmentManager } from './SeatAssignmentManager';
 import { seatsInLayout } from '../../services/examLayout';
 import { studentMatchesExamSection } from '../../services/courseState';
 import {
@@ -315,6 +316,7 @@ const ExamMonitoringDetail: React.FC<ExamMonitoringDetailProps> = ({ examSession
   const course = courses.find((c) => c.id === activeExam?.courseId);
   const room = rooms.find((r) => r.id === activeExam?.roomId);
 
+  const [showSeats, setShowSeats] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(new Date().toLocaleTimeString());
   const [activeFilter, setActiveFilter] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -365,6 +367,8 @@ const ExamMonitoringDetail: React.FC<ExamMonitoringDetailProps> = ({ examSession
       </div>
     );
   }
+
+  if (showSeats) return <SeatAssignmentManager examId={activeExam.id} onBack={() => setShowSeats(false)} />;
 
   const section = examSection(activeExam, courses);
   // Persisted schedule operations remain governed by real time in demo mode.
@@ -433,27 +437,25 @@ const ExamMonitoringDetail: React.FC<ExamMonitoringDetailProps> = ({ examSession
   const handleApplyTimeControl = (e: React.FormEvent) => {
     e.preventDefault();
     if (!timeControlReason || !canAdjustExamTime(activeExam, new Date())) return;
-    adjustExamTime(
+    if (adjustExamTime(
       activeExam.id,
       timeControlDelta,
       timeControlScope,
       timeControlScope === 'student' ? timeControlTargetStudent : undefined,
       timeControlReason
-    );
-    setShowTimeControlModal(false);
+    )) setShowTimeControlModal(false);
   };
 
   const handleApplyReopen = (e: React.FormEvent) => {
     e.preventDefault();
     if (!reopenReason || !canReopenExamSubmissions(activeExam, new Date())) return;
-    reopenSubmission(
+    if (reopenSubmission(
       activeExam.id,
       reopenMinutes,
       reopenScope,
       reopenScope === 'student' ? reopenTargetStudent : undefined,
       reopenReason
-    );
-    setShowReopenModal(false);
+    )) setShowReopenModal(false);
   };
 
   const layoutSeats = seatsInLayout(room, activeExam.layout);
@@ -512,6 +514,9 @@ const ExamMonitoringDetail: React.FC<ExamMonitoringDetailProps> = ({ examSession
           >
             <ArrowLeft className="h-4 w-4" />
             ย้อนกลับไปภาพรวมประจำวัน
+          </button>
+          <button type="button" onClick={() => setShowSeats(true)} className="mb-3 ml-2 inline-flex min-h-9 items-center rounded-xl border border-gray-200 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+            ดูผังที่นั่งสอบ
           </button>
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-blue-600">

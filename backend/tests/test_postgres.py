@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from app.config import WP23_TEST_DB
 from app.db import get_session
 from app.main import create_app
 
@@ -41,7 +42,7 @@ def fixture_tables(owner_engine):
 def test_real_database_role_settings_and_health(test_settings, runtime_db):
     with runtime_db.engine.connect() as connection:
         assert connection.execute(text("SELECT CURRENT_DATABASE(), CURRENT_USER")).one() == (
-            "securelab_wp21_test",
+            WP23_TEST_DB,
             "securelab_runtime",
         )
         assert int(connection.execute(text("SHOW server_version_num")).scalar_one()) // 10000 == 17

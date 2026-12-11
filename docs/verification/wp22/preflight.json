@@ -1,0 +1,27 @@
+﻿{
+    "project":  "securelab-wp21-qual-c97038be",
+    "dockerContext":  "desktop-linux",
+    "dbName":  "securelab_wp21_test",
+    "dbPort":  25432,
+    "apiPort":  28081,
+    "volume":  "securelab-wp21-qual-c97038be_pgdata",
+    "networks":  [
+                     "securelab-wp21-qual-c97038be_database",
+                     "securelab-wp21-qual-c97038be_loopback_api",
+                     "securelab-wp21-qual-c97038be_test_access"
+                 ],
+    "composeConfigExit":  0,
+    "renderExit":  0,
+    "portListeners":  [
+
+                      ],
+    "hostMount":  "D:\\inet1\\Pre-Project\\FrontEnd\\workflow-architect\\backend\\docker\\init\\10-roles.sh",
+    "hostMountReadOnly":  true,
+    "secretReferences":  [
+                             "C:/Users/pasinee/AppData/Local/Temp/securelab-wp22-qual-c97038be/secrets/bootstrap.password",
+                             "C:/Users/pasinee/AppData/Local/Temp/securelab-wp22-qual-c97038be/secrets/migration.password",
+                             "C:/Users/pasinee/AppData/Local/Temp/securelab-wp22-qual-c97038be/secrets/runtime.password"
+                         ],
+    "dockerEngineInventory":  "NOT_RUN: engine socket unavailable",
+    "revision":  "0001_foundation"
+}

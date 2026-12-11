@@ -1,6 +1,7 @@
 import type { Course, ExamSession, ExamSessionStatus, Room } from '../types';
 import { getAuthorizedMonitoringExams } from './teacherMonitoring';
 import { getEffectiveExamStatus } from './examStatus';
+import { matchesAcademicPeriod, type AcademicPeriodFilter } from '../utils/academicPeriod';
 
 export interface TeacherExamFilters {
   search: string;
@@ -20,11 +21,13 @@ export const filterTeacherExamSessions = (
   rooms: Room[],
   filters: TeacherExamFilters,
   now = new Date(),
+  period?: AcademicPeriodFilter,
 ) => {
   const query = filters.search.trim().toLocaleLowerCase('th');
   const roomNames = new Map(rooms.map((room) => [room.id, room.labName]));
 
-  return getAuthorizedMonitoringExams(examSessions, teacherCourses).filter(({ exam, course }) => {
+  return getAuthorizedMonitoringExams(examSessions, teacherCourses).filter(({ exam, course, section }) => {
+    if (period && !matchesAcademicPeriod(section, period)) return false;
     if (filters.status !== 'all' && getEffectiveExamStatus(exam, now) !== filters.status) return false;
     if (filters.mode !== 'all' && exam.format !== filters.mode) return false;
     if (!query) return true;

@@ -3,7 +3,7 @@ import { initialStudents } from '../src/data/initialData';
 import type { ExamSession, Student } from '../src/types';
 import { initialAcademicYear } from '../src/utils/academicYear';
 import { readStored } from './fixtures';
-import { downloadStudentsCsv, studentAction, studentRow, studentsPage } from './studentAcceptanceSupport';
+import { studentAction, studentRow, studentsPage } from './studentAcceptanceSupport';
 
 const customCode = '6709900012031';
 const customEmail = `s${customCode}@email.kmutnb.ac.th`;
@@ -97,7 +97,7 @@ test('AC-01/10/12/17 manual creation, edit/cancel, safe deletion and restart', a
   }
 });
 
-test('AC-04/05/06/07/08 search, filter counts and admission-year groups', async ({ page }) => {
+test('AC-04/05/06/07/08 search, filter counts and Admission Year', async ({ page }) => {
   const thai = { ...demo, id: 'qa13-thai', fullName: 'มาลี ทดสอบ', firstName: 'มาลี', lastName: 'ทดสอบ', studentCode: customCode, email: customEmail };
   await installStudents(page, (data) => [thai, ...data]);
   await studentsPage(page);
@@ -138,22 +138,19 @@ test('AC-04/05/06/07/08 search, filter counts and admission-year groups', async 
   await signup.selectOption('');
   await face.selectOption('');
   await state.selectOption('');
-  await page.getByRole('button', { name: 'แยกตามปีที่เข้าศึกษา' }).click();
-  await expect(page.getByRole('rowheader', { name: /^ปีที่เข้าศึกษา 68/ })).toBeVisible();
-  await expect(page.getByRole('rowheader', { name: /^ปีที่เข้าศึกษา 67/ })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('fe013-admission-groups.png') });
+  await page.getByRole('button', { name: 'ตัวกรองข้อมูลการศึกษา', exact: true }).click();
+  await page.screenshot({ path: test.info().outputPath('admission-year-filter.png') });
   for (const value of [2567, 2568]) {
     await page.getByLabel('ปีที่เข้าศึกษา', { exact: true }).selectOption(String(value));
     const expected = all.filter((student) => student.admissionYear === value);
     await count(expected.length);
-    await expect(page.getByRole('rowheader', { name: `ปีที่เข้าศึกษา ${String(value).slice(-2)} · ${expected.length} คน` })).toBeVisible();
     expect(await page.getByRole('row').filter({ has: page.getByRole('button', { name: /การดำเนินการของ/ }) })
       .evaluateAll((rows) => rows.map((entry) => entry.querySelectorAll('td')[4].textContent)))
       .toEqual(expected.slice(0, 10).map(() => String(initialAcademicYear - value + 1)));
   }
   await search(page).fill('มาลี');
   await count(0);
-  await page.getByRole('button', { name: 'นักศึกษาทั้งหมด', exact: true }).click();
+  await page.getByRole('button', { name: 'ล้างตัวกรองข้อมูลการศึกษา', exact: true }).click();
   await count(1);
   await expect(studentRow(page, customCode)).toBeVisible();
 });
@@ -222,25 +219,12 @@ test('AC-14 incompatible Master email and unsupported domain do not enter mock r
   expect(await readStored(page, 'securelab_mock_auth_users_v1')).toEqual(accounts);
 });
 
-test('AC-16 export downloads filtered UTF-8 data with escaped text and spreadsheet-safe cells', async ({ page }) => {
-  const exactName = 'ทดสอบ, "ข้อความ"\nอีกบรรทัด';
-  const literalPrefix = '= ข้อความตัวอย่าง';
-  const fixture = [
-    { ...demo, id: 'qa13-export-one', studentCode: '0001234567890', email: 's0001234567890@email.kmutnb.ac.th', fullName: exactName, firstName: 'CSV13' },
-    { ...demo, id: 'qa13-export-two', studentCode: customCode, email: customEmail, fullName: literalPrefix, firstName: 'CSV13' },
-  ];
-  await installStudents(page, (data) => [...fixture, ...data]);
+test('Admin Student table keeps import and creation actions as grouping and CSV export are retired', async ({ page }) => {
   await studentsPage(page);
-  const unfiltered = await downloadStudentsCsv(page);
-  expect(unfiltered.rows).toHaveLength((await records(page)).length);
-  expect(new Set(unfiltered.rows.map(([code]) => code)).size).toBe(unfiltered.rows.length);
-  await search(page).fill('CSV13');
-  const { rows, download } = await downloadStudentsCsv(page);
-  expect(rows).toHaveLength(2);
-  expect(rows[0]).toEqual([
-    fixture[0].studentCode, exactName, fixture[0].email, 'คณะเทคโนโลยีและการจัดการอุตสาหกรรม',
-    'ภาควิชาเทคโนโลยีสารสนเทศ', 'สาขาวิชาวิศวกรรมสารสนเทศและเครือข่าย', '67', '3', 'INET-DE-RA', 'active',
-  ]);
-  expect(rows[1][1]).toBe("'" + literalPrefix);
-  await download.saveAs(test.info().outputPath('synthetic-student-export.csv'));
+  for (const name of ['นักศึกษาทั้งหมด', 'แยกตามปีที่เข้าศึกษา', 'ส่งออก CSV']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole('button', { name: 'เพิ่มนักศึกษาใหม่', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'นำเข้ารายชื่อนักศึกษา', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 });

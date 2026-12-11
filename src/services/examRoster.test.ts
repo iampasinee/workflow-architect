@@ -31,6 +31,15 @@ test('registrar columns accept hyphenated IDs and reject duplicates, mismatched 
   assert.ok(reviewRoster([header, [...row.slice(0, 2), 'different@example.com', row[3]]], [student])[0].error);
   assert.ok(reviewRoster([header, row], [])[0].error);
 });
+test('exam roster preview distinguishes selected, unknown, out-of-section, invalid and conflicting rows', () => {
+  const unknown = ['2', '6706022510019', 's6706022510019@email.kmutnb.ac.th', 'ตัวอย่าง ทดสอบ'];
+  assert.equal(reviewRoster([header, row], [student], [student], [student.id])[0].status, 'เลือกไว้แล้ว');
+  assert.equal(reviewRoster([header, row], [student], [])[0].status, 'ไม่มีสิทธิ์ในตอนเรียนนี้');
+  assert.equal(reviewRoster([header, unknown], [student])[0].status, 'ไม่พบรายชื่อ');
+  assert.equal(reviewRoster([header, row, row], [student])[1].status, 'แถวซ้ำในไฟล์');
+  assert.equal(reviewRoster([header, [...row.slice(0, 3), '']], [student])[0].status, 'ข้อมูลไม่ถูกต้อง');
+  assert.equal(reviewRoster([header, [...row.slice(0, 2), unknown[2], row[3]]], [student])[0].status, 'ข้อมูลตัวตนขัดแย้ง');
+});
 test('an imported list restricts a matching Section even before the exam starts', () => {
   const section = { includedStudentIds: [student.id] } as Section;
   const exam = { examDate: '2035-01-01', startTime: '09:00', endTime: '11:00', status: 'upcoming', importedStudentIds: ['another'] } as ExamSession;

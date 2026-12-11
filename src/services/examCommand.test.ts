@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { initialTeachers, initialStudents } from '../data/initialData';
 import { fixtureCourses, fixtureExams } from '../../e2e/fixtures';
 import { migrateAcademicStudents, createInitialAcademicState } from './academicState';
-import { examTimeCommandError, type ExamCommandEnvironment } from './examCommand';
+import { examTimeCommandError, planExamTimeAdjustment, type ExamCommandEnvironment } from './examCommand';
 
 test('time commands validate canonical assignment, active actor, target, values and state', () => {
   const courses = fixtureCourses();
@@ -21,4 +21,21 @@ test('time commands validate canonical assignment, active actor, target, values 
   assert.ok(run(environment, 5, 'room', 'std_0001'));
   assert.ok(examTimeCommandError(environment, { ...exam, status: 'completed' }, 'adjust', 5, 'room', undefined, 'เหตุผล', now));
   assert.ok(examTimeCommandError(environment, exam, 'reopen', 61, 'room', undefined, 'เหตุผล', now));
+});
+
+test('ADR16 applies the same row and time boundaries to room and individual requests', () => {
+  const exam = { ...fixtureExams(fixtureCourses())[0], examDate: '2030-01-01', startTime: '09:00', endTime: '12:00',
+    layout: { firstRow: 1, rows: 1, columns: 3 } };
+  const next = { ...exam, id: 'following', startTime: '12:05', endTime: '14:00' };
+  assert.equal(planExamTimeAdjustment(exam, [exam, next], 5).updated?.adjustedMinutes, 5);
+  assert.ok(planExamTimeAdjustment(exam, [next], 6).error);
+  assert.ok(planExamTimeAdjustment(exam, [next], 6, 'std_0001').error);
+  const extended = planExamTimeAdjustment(exam, [next], 5, 'std_0001').updated!;
+  assert.ok(planExamTimeAdjustment(extended, [next], 1, 'std_0001').error);
+  const disjoint = { ...next, layout: { firstRow: 2, rows: 1, columns: 3 } };
+  assert.equal(planExamTimeAdjustment(exam, [disjoint], 10).updated?.adjustedMinutes, 10);
+  const legacy = { ...next, startTime: '11:30' };
+  assert.ok(planExamTimeAdjustment(exam, [legacy], 5).error);
+  assert.ok(planExamTimeAdjustment(exam, [legacy], -5).updated);
+  assert.equal(exam.individualAdjustedMinutes, undefined);
 });

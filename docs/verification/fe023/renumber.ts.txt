@@ -1,0 +1,32 @@
+import { chromium, expect } from '@playwright/test';
+import { installFixture, readStored } from '../../../e2e/fixtures';
+import { adminCatalog, openSectionRowAction } from '../../../e2e/teachingAssignmentSupport';
+import type { ExamSession } from '../../../src/types';
+
+async function verify() {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ baseURL: 'http://localhost:3000', viewport: { width: 1440, height: 960 } });
+    await installFixture(page);
+    await adminCatalog(page);
+    const before = await readStored<ExamSession[]>(page, 'securelab_exams');
+    await page.getByRole('tab', { name: 'ตอนเรียน', exact: true }).click();
+    await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+    await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
+    const row = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ภาคเรียนที่ 1 / 2569' }).filter({ hasText: 'ตอนเรียนที่ 1' });
+    await openSectionRowAction(page, row, 'แก้ไข');
+    const editor = page.getByRole('dialog', { name: 'แก้ไขตอนเรียน' });
+    await editor.getByLabel(/หมายเลขตอนเรียน/).fill('12');
+    await editor.getByRole('button', { name: 'เปิดตอนเรียน' }).click();
+    await expect(editor).toBeHidden();
+    const after = await readStored<ExamSession[]>(page, 'securelab_exams');
+    expect(after.find(({ id }) => id === 'exam_0001')?.sectionId).toBe(before.find(({ id }) => id === 'exam_0001')?.sectionId);
+    await page.goto('/');
+    await page.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
+    await page.getByRole('navigation', { name: 'เมนูอาจารย์ผู้สอน' }).getByRole('button', { name: 'จัดการสอบ', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'Section 12' })).not.toHaveCount(0);
+    await page.screenshot({ path: 'docs/verification/fe023/admin-renumber-teacher-exam.png' });
+    console.log('PASS: Admin renumber preserves Exam Section ID and Teacher reads new label');
+  } finally { await browser.close(); }
+}
+verify().catch((error) => { console.error(error); process.exitCode = 1; });

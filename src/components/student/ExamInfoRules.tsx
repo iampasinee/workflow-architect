@@ -20,6 +20,8 @@ import { canStartStudentExam, examStatusLabels, getEffectiveExamStatus } from '.
 import { studentMatchesExamSection } from '../../services/courseState';
 import { FRONTEND_DEMO_MODE } from '../../services/studentDemoRetry';
 import { useExamClock } from '../../utils/useExamClock';
+import { getExamQuestionCount } from '../../services/questionSubmission';
+import { QuestionRequirementsTable } from '../common/QuestionRequirementsTable';
 
 export const ExamInfoRules: React.FC = () => {
   const now = useExamClock();
@@ -30,7 +32,7 @@ export const ExamInfoRules: React.FC = () => {
     courses,
     rooms,
     seatAssignments,
-    setActiveStudentStep,
+    enterStudentExam,
     showToast,
     language
   } = useApp();
@@ -74,13 +76,12 @@ export const ExamInfoRules: React.FC = () => {
       showToast('ยังไม่สามารถเข้าสอบได้', 'โปรดตรวจสอบเวลา ตัวตน สิทธิ์สอบ และการยอมรับกติกา', 'warning');
       return;
     }
+    if (!enterStudentExam(activeExam.id)) return;
     showToast(
       isThai ? 'เริ่มการสอบแล้ว' : 'Examination Commenced',
       isThai ? 'เข้าสู่โหมดเต็มหน้าจอล็อกข้อสอบ และเริ่มนับเวลาถอยหลัง' : 'Full-screen focus mode initiated. Countdown active.',
       'success'
     );
-    setCurrentExamId(activeExam.id);
-    setActiveStudentStep('ST4');
   };
 
   if (!activeExam) return <div className="mx-auto max-w-xl rounded-2xl bg-white p-6 text-center"><h2>ยังไม่มีรอบสอบที่คุณมีสิทธิ์เข้า</h2><button className="mt-4 text-blue-700" onClick={() => setRole(null)}>กลับหน้าเข้าสู่ระบบ</button></div>;
@@ -181,10 +182,9 @@ export const ExamInfoRules: React.FC = () => {
           </span>
         </div>
         <p className="text-xs text-amber-900/90 leading-relaxed mb-3">
-          {isThai
-            ? 'ต้องบีบอัดไฟล์ซอร์สโค้ดและรายงานทั้งหมดเป็นไฟล์บีบอัดเดี่ยว (.zip) เท่านั้น โดยต้องไม่เกินขนาดสูงสุดที่กำหนด และต้องตั้งชื่อไฟล์ให้ตรงตามแบบฟอร์มที่ระบุ'
-            : (activeExam?.fileRequirements?.instructions || 'Compress all source files into a single archive.')}
+          {activeExam.fileRequirements.instructions || 'ตรวจประเภทและขนาดไฟล์ก่อนส่งคำตอบ'}
         </p>
+        <p className="mb-3 text-xs font-semibold">จำนวนข้อสอบ {getExamQuestionCount(activeExam.questionCount)} ข้อ · รวมอย่างน้อย {activeExam.fileRequirements.requiredFileCount || 1} ไฟล์</p>
           <div className="flex flex-wrap items-center gap-2 text-xs">
           <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-amber-200 font-mono text-gray-800">
             <FileCode className="w-3.5 h-3.5 text-blue-600" />
@@ -207,6 +207,7 @@ export const ExamInfoRules: React.FC = () => {
           </div>
           </div>
         </div>
+        {activeExam.fileRequirements.questionRequirements !== undefined && <QuestionRequirementsTable exam={activeExam} />}
           </section>
 
       {/* Official Exam Rules */}

@@ -1,0 +1,27 @@
+{
+  "revision": "V6.1",
+  "fingerprints": {
+    "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+    "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+  },
+  "FE026_baseline_source": "validation/evidence.json",
+  "entity_counts": {
+    "total": 75,
+    "initial": 62,
+    "deferred": 13,
+    "foreign_keys": 131,
+    "attribute_delta": 5,
+    "operations": 117,
+    "operation_delta": 4
+  },
+  "checks": {
+    "full_openapi_exit": 0,
+    "semantic_exit": 0,
+    "mermaid_exit": 0,
+    "mermaid_blocks": 8,
+    "git_diff_check_exit": 0,
+    "local_links_verified": true
+  },
+  "wp22_authorized": false,
+  "wp22_started": false
+}

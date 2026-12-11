@@ -13,7 +13,7 @@ import {
   Shuffle,
   RefreshCw,
   Move,
-  ArrowRight,
+  ArrowLeft,
   Info
 } from 'lucide-react';
 import { Badge, MachineStatusBadge } from '../common/Badge';
@@ -21,7 +21,12 @@ import { ExamActivityReport } from './ExamActivityReport';
 import { seatsInLayout, availableExamSeats } from '../../services/examLayout';
 import { canEditExamSeats, canEditExamSetup } from '../../services/examStatus';
 
-export const SeatAssignmentManager: React.FC = () => {
+interface SeatAssignmentManagerProps {
+  examId: string;
+  onBack: () => void;
+}
+
+export const SeatAssignmentManager: React.FC<SeatAssignmentManagerProps> = ({ examId, onBack }) => {
   const {
     examSessions,
     courses,
@@ -31,20 +36,23 @@ export const SeatAssignmentManager: React.FC = () => {
     assignSeat,
     unassignSeat,
     autoAssignSeats,
-    setActiveTeacherRoute,
     showToast,
     language,
   } = useApp();
   const isThai = language === 'th';
 
-  const [selectedExam, setSelectedExam] = useState('');
   const [destination, setDestination] = useState('');
   const [reason, setReason] = useState('');
-  const activeExam = examSessions.find((exam) => exam.id === selectedExam) || examSessions[0];
+  const activeExam = examSessions.find((exam) => exam.id === examId);
   const canEditSeats = Boolean(activeExam && canEditExamSeats(activeExam, new Date()));
   const room = rooms.find((r) => r.id === activeExam?.roomId);
   const activeSection = examSection(activeExam, courses);
   const eligibleStudents = students.filter((student) => activeExam && studentMatchesExamSection(student, activeExam, activeSection));
+  const examAssignments = seatAssignments.filter((assignment) => assignment.examId === activeExam?.id);
+  const eligibleIds = new Set(eligibleStudents.filter((student) => student.accountStatus === 'active').map(({ id }) => id));
+  const readySeats = new Set(room && activeExam ? availableExamSeats(room, activeExam.layout).map(({ seatNo }) => seatNo) : []);
+  const staleAssignments = examAssignments.filter(({ studentId }) => !eligibleIds.has(studentId));
+  const unavailableAssignments = examAssignments.filter(({ seatNo }) => !readySeats.has(seatNo));
 
   const [selectedSeatNo, setSelectedSeatNo] = useState<string | null>(null);
   const [draggedStudentId, setDraggedStudentId] = useState<string | null>(null);
@@ -102,7 +110,7 @@ export const SeatAssignmentManager: React.FC = () => {
 
   const handleUnassignCurrentSeat = () => {
     if (!selectedSeatNo || !canEditSeats) return;
-    unassignSeat(activeExam.id, selectedSeatNo);
+    if (!unassignSeat(activeExam.id, selectedSeatNo)) return;
     showToast(
       isThai ? 'ยกเลิกการจัดที่นั่งแล้ว' : 'Seat Cleared',
       isThai ? `เครื่องคอมพิวเตอร์ที่นั่ง ${selectedSeatNo} ว่างแล้ว` : `Workstation ${selectedSeatNo} is now open.`,
@@ -118,12 +126,12 @@ export const SeatAssignmentManager: React.FC = () => {
 
   return (
     <div className="space-y-6 text-left">
-      <label className="block text-sm font-bold">เลือกรอบสอบ<select className="ml-3 rounded-xl border bg-white p-2" value={activeExam.id} onChange={(event) => { setSelectedExam(event.target.value); setSelectedSeatNo(null); setReason(''); setDestination(''); }}>{examSessions.map((exam) => <option key={exam.id} value={exam.id}>{exam.examName || exam.courseId} · {exam.examDate} {exam.startTime}</option>)}</select></label>
+      <button type="button" onClick={onBack} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">
+        <ArrowLeft className="h-4 w-4" />กลับไปยังรายละเอียดการสอบ
+      </button>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-200 gap-3">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
-            {isThai ? 'ผังที่นั่งสอบเครื่องคอมพิวเตอร์ (T4)' : 'Workstation Mapping (T4)'}
-          </span>
+          <p className="text-xs font-bold text-blue-600">{activeExam.examName || activeExam.courseId}</p>
           <h1 className="text-2xl font-bold text-gray-900 mt-0.5">
             {isThai ? 'การจัดผังที่นั่งสอบในห้องปฏิบัติการ' : 'Laboratory Seat Assignment'}
           </h1>
@@ -146,16 +154,23 @@ export const SeatAssignmentManager: React.FC = () => {
 
           {!canEditSeats && <span className="text-xs text-amber-700">การสอบสิ้นสุดแล้ว ไม่สามารถเปลี่ยนผังที่นั่งย้อนหลัง</span>}
 
-          <button
-            onClick={() => setActiveTeacherRoute('T5')}
-            className="px-4 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <span>{isThai ? 'ไปยังระบบคุมสอบสด (T5)' : 'Proceed to Live Monitor'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
         </div>
       </div>
 
+      {canEditSeats && (staleAssignments.length > 0 || unavailableAssignments.length > 0 || unassignedStudents.length > 0) &&
+        <section role="status" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <h2 className="font-bold">ที่นั่งที่ต้องตรวจสอบ</h2>
+          {unassignedStudents.length > 0 && <p>ผู้มีสิทธิ์สอบยังไม่มีที่นั่ง {unassignedStudents.length} คน</p>}
+          {unavailableAssignments.length > 0 && <p>ที่นั่งที่จัดแล้วแต่เครื่องไม่พร้อม: {unavailableAssignments.map(({ seatNo }) => seatNo).join(', ')}</p>}
+          {staleAssignments.map(({ seatNo, studentId }) => <div key={studentId + seatNo} className="flex flex-wrap items-center gap-2">
+            <span>ที่นั่ง {seatNo} มีผู้ที่ไม่มีสิทธิ์เข้าสอบในรอบนี้</span>
+            {canEditExamSetup(activeExam) && !activeExam.eligibleStudentIds && !activeExam.submissionPolicyLocked &&
+              <button type="button" className="rounded-lg border border-amber-300 bg-white px-2 py-1"
+                onClick={() => { if (unassignSeat(activeExam.id, seatNo)) showToast('ยกเลิกที่นั่งแล้ว', seatNo, 'info'); }}>
+                ยกเลิกการจัดที่นั่ง {seatNo}
+              </button>}
+          </div>)}
+        </section>}
       {/* Seating Map Legends */}
       <div className="flex flex-wrap items-center justify-between p-3.5 bg-gray-50 rounded-xl border border-gray-200 text-xs text-gray-600 gap-3">
         <div className="flex flex-wrap items-center gap-4">
@@ -337,7 +352,9 @@ export const SeatAssignmentManager: React.FC = () => {
             {unassignedStudents.length === 0 ? (
               <div className="p-6 text-center text-xs text-gray-400 bg-gray-50 rounded-xl">
                 {isThai
-                  ? 'ผู้เข้าสอบทุกคนได้รับการจัดที่นั่งคอมพิวเตอร์ครบถ้วนแล้ว'
+                  ? unavailableAssignments.length || staleAssignments.length
+                    ? 'ตรวจสอบที่นั่งที่มีปัญหาด้านบนก่อนเริ่มสอบ'
+                    : 'ผู้เข้าสอบทุกคนได้รับการจัดที่นั่งคอมพิวเตอร์ครบถ้วนแล้ว'
                   : 'All examinees currently have assigned workstations.'}
               </div>
             ) : (

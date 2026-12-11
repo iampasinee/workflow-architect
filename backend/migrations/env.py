@@ -1,9 +1,11 @@
 from alembic import context
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-from app.config import MIGRATION_ROLE, SCHEMA, MigrationSettings
+from app import wp23_models  # noqa: F401 -- registers application tables
+from app.config import SCHEMA, MigrationSettings
 from app.db import metadata
+from app.wp23_target import verify_target
 
 
 def include_name(name, object_type, _parent_names):
@@ -12,6 +14,8 @@ def include_name(name, object_type, _parent_names):
 
 def migrate_online() -> None:
     settings = MigrationSettings()
+    if settings.environment not in ("wp23-app", "wp23-test"):
+        raise RuntimeError("This migration bundle requires an approved WP23 database.")
     engine = create_engine(
         settings.database_url(),
         poolclass=NullPool,
@@ -24,12 +28,8 @@ def migrate_online() -> None:
     )
     try:
         with engine.connect() as connection:
-            user, database = connection.execute(
-                text("SELECT CURRENT_USER, CURRENT_DATABASE()")
-            ).one()
+            verify_target(connection, settings)
             connection.rollback()
-            if user != MIGRATION_ROLE or database != settings.database_name:
-                raise RuntimeError("Expected the dedicated WP21 migrator and database.")
             context.configure(
                 connection=connection,
                 target_metadata=metadata,

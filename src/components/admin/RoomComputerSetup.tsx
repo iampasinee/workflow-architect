@@ -5,8 +5,13 @@ import {
   physicalRoomStatusLabels,
   readinessLabels,
   resolveExamRoom,
+  positionKey,
+  roomPositions,
+  seatCode,
+  withinRoomLayout,
 } from '../../services/roomState';
-import type { DeviceReadiness, PhysicalRoomRecord, RoomAction } from '../../types/rooms';
+import type { ComputerDeviceRecord, DeviceReadiness, PhysicalRoomRecord, RoomAction, RoomPosition, RoomPositionEdit, RoomSeatRecord } from '../../types/rooms';
+import { availableExamSeats } from '../../services/examLayout';
 import { Modal } from '../common/Modal';
 
 const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-slate-100 disabled:text-slate-500';
@@ -29,7 +34,7 @@ function DataTable({ headings, children, emptyMessage }: { headings: string[]; c
 }
 
 export const RoomComputerSetup: React.FC = () => {
-  const { roomState: state, manageRooms, activeAdminRoute } = useApp();
+  const { roomState: state, rooms, manageRooms, activeAdminRoute } = useApp();
   const [tab, setTab] = useState<'rooms' | 'layout' | 'computers'>(activeAdminRoute === 'A5' ? 'computers' : 'rooms');
   const [floorId, setFloorId] = useState(state.floors[0]?.id || '');
   const [selectedPhysicalRoomId, setSelectedPhysicalRoomId] = useState('');
@@ -41,12 +46,33 @@ export const RoomComputerSetup: React.FC = () => {
   const [confirm, setConfirm] = useState<Extract<RoomAction, { type: 'delete' }> | null>(null);
   const [detail, setDetail] = useState<{ kind: 'physicalRoom' | 'computer'; id: string } | null>(null);
   const [dimensions, setDimensions] = useState({ rows: 5, columns: 8 });
+  const [positionEdits, setPositionEdits] = useState<RoomPositionEdit[]>([]);
+  const [selectedPosition, setSelectedPosition] = useState<RoomPosition | null>(null);
+  const [reviewReduction, setReviewReduction] = useState(false);
   const [layoutError, setLayoutError] = useState('');
   const [isEditingLayout, setIsEditingLayout] = useState(false);
   const selectedPhysicalRoom = state.physicalRooms.find((room) => room.id === selectedPhysicalRoomId);
   const selectedRoom = state.rooms.find((room) => room.physicalRoomId === selectedPhysicalRoomId);
   const roomSeats = (id: string) => state.seats.filter((seat) => seat.roomId === id);
   const roomComputers = (id: string) => state.computers.filter((device) => state.seats.some((seat) => seat.id === device.seatId && seat.roomId === id));
+  const projectedRoom = rooms.find((room) => room.id === selectedRoom?.id);
+  const gridDimensions = isEditingLayout ? dimensions : selectedRoom;
+  const roomDevices = selectedRoom ? roomComputers(selectedRoom.id) : [];
+  const devicesBySeat = new Map<string | null, ComputerDeviceRecord>(roomDevices.map((device) => [device.seatId, device] as const));
+  const seatsByPosition = new Map<string, RoomSeatRecord>((selectedRoom ? roomSeats(selectedRoom.id) : []).map((seat) => [positionKey(seat), seat] as const));
+  const unusedPositions = new Set(selectedRoom?.unusedPositions?.map(positionKey));
+  const editsByPosition = new Map(positionEdits.map((position) => [positionKey(position), position.kind]));
+  const grid = selectedRoom && gridDimensions ? roomPositions(gridDimensions).map((position) => {
+    const key = positionKey(position);
+    const seat = seatsByPosition.get(key);
+    const device = seat && devicesBySeat.get(seat.id);
+    const edit = isEditingLayout && editsByPosition.get(key);
+    const kind = edit || (seat || !withinRoomLayout(position, selectedRoom) ? 'seat' : unusedPositions.has(key) ? 'unused' : 'unset');
+    return { ...position, key, seat, device, kind, label: seatCode(position.row, position.column) };
+  }) : [];
+  const selectedCell = grid.find((cell) => selectedPosition && cell.key === positionKey(selectedPosition));
+  const physicalCount = grid.filter(({ kind }) => kind === 'seat').length;
+  const emptyCount = grid.filter(({ kind, device }) => kind === 'seat' && !device).length;
   const floorText = (id?: string) => {
     const floor = state.floors.find((item) => item.id === id);
     return floor ? `ชั้น ${floor.floorNumber}` : 'ยังไม่กำหนดชั้น';
@@ -77,18 +103,43 @@ export const RoomComputerSetup: React.FC = () => {
     setStatus('');
 
   };
+  const beginLayoutEdit = (position?: RoomPosition) => {
+    if (!selectedRoom) return;
+    setDimensions({ rows: selectedRoom.rows, columns: selectedRoom.columns });
+    setSelectedPosition(position || null);
+    setPositionEdits([]);
+    setLayoutError('');
+    setIsEditingLayout(true);
+  };
   const cancelLayoutEdit = () => {
     setDimensions({ rows: selectedRoom?.rows || 5, columns: selectedRoom?.columns || 8 });
     setLayoutError('');
     setIsEditingLayout(false);
   };
-  const submitLayout = (event: React.FormEvent) => {
-    event.preventDefault();
+  const commitLayout = () => {
     if (!selectedRoom) return;
-    const result = manageRooms({ type: 'layout', roomId: selectedRoom.id, ...dimensions });
+    const positions = positionEdits.filter((position) => withinRoomLayout(position, dimensions));
+    const result = manageRooms({ type: 'layout', roomId: selectedRoom.id, ...dimensions, positions });
+    setReviewReduction(false);
     setLayoutError(result.error || '');
     if (result.success) setIsEditingLayout(false);
   };
+
+  function submitLayout(event: React.FormEvent) {
+    event.preventDefault();
+    if (!selectedRoom) return;
+    if (dimensions.rows < selectedRoom.rows || dimensions.columns < selectedRoom.columns ||
+      positionEdits.some((position) => position.kind === 'unused' && seatsByPosition.has(positionKey(position)))) {
+      setReviewReduction(true);
+    } else commitLayout();
+  }
+
+  function editSelectedPosition(kind: RoomPositionEdit['kind']) {
+    if (!selectedCell || selectedCell.device) return;
+    const { row, column, key } = selectedCell;
+    setPositionEdits((current) => [...current.filter((position) => positionKey(position) !== key), { row, column, kind }]);
+    setLayoutError('');
+  }
 
   const openEditor = (kind: EditorKind, id?: string, seatId?: string) => {
     setError('');
@@ -172,6 +223,13 @@ export const RoomComputerSetup: React.FC = () => {
       {tab === 'computers' && <button onClick={() => openEditor('computer')} className={primaryClass}><Plus size={16} />เพิ่มเครื่องคอมพิวเตอร์</button>}
     </header>
 
+    <Modal isOpen={reviewReduction} title="ยืนยันการเปลี่ยนผัง" onClose={() => setReviewReduction(false)} footer={<>
+      <button type="button" className={buttonClass} onClick={() => setReviewReduction(false)}>กลับไปตรวจผัง</button>
+      <button type="button" className={primaryClass} onClick={commitLayout}>ยืนยันบันทึกผัง</button>
+    </>}>
+      <p className="text-sm">ผังใหม่มี {physicalCount} ที่นั่ง ระบบจะตรวจเครื่องที่ผูกอยู่ การจอง และประวัติการสอบก่อนนำที่นั่งออก</p>
+    </Modal>
+
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[
       ['ชั้น', 4],
       ['ที่นั่งทั้งหมด', state.seats.length],
@@ -229,7 +287,7 @@ export const RoomComputerSetup: React.FC = () => {
             <h2 className="mt-1 text-lg font-bold text-slate-900">{selectedPhysicalRoom.roomCode}</h2>
             <p className="mt-1 text-xs text-slate-500">{floorText(selectedPhysicalRoom.floorId)} · {roomSeats(selectedRoom.id).length} ที่นั่ง · {roomComputers(selectedRoom.id).length} เครื่อง</p>
           </div>
-          {!isEditingLayout && <button type="button" onClick={() => { setDimensions({ rows: selectedRoom.rows, columns: selectedRoom.columns }); setLayoutError(''); setIsEditingLayout(true); }} className={buttonClass}><Pencil className="h-4 w-4" />แก้ไขผัง</button>}
+          {!isEditingLayout && <button type="button" onClick={() => beginLayoutEdit()} className={buttonClass}><Pencil className="h-4 w-4" />แก้ไขผัง</button>}
         </div>
 
         {isEditingLayout ? (
@@ -241,27 +299,59 @@ export const RoomComputerSetup: React.FC = () => {
                 <button type="button" onClick={cancelLayoutEdit} className={buttonClass}>ยกเลิก</button>
                 <button type="submit" className={primaryClass}>บันทึกผัง</button>
               </div>
-              <span className="py-2 text-xs text-slate-500">ผังใหม่ {dimensions.rows * dimensions.columns} ที่นั่ง · ปัจจุบัน {roomSeats(selectedRoom.id).length} ที่นั่ง</span>
+              <span className="py-2 text-xs text-slate-500">ผังใหม่ {dimensions.rows * dimensions.columns} ตำแหน่ง · {physicalCount} ที่นั่งจริง</span>
             </div>
-            <p className="text-xs text-slate-500">กำหนด 0 × 0 เพื่อล้างผังที่ไม่มีเครื่องหรือประวัติสอบอ้างอิง</p>
+            <p className="text-xs text-slate-500">เลือกตำแหน่งในผังเพื่อเปลี่ยนประเภท กำหนด 0 × 0 เพื่อล้างผังที่ไม่มีการอ้างอิง</p>
+            {selectedCell && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-2 text-sm" aria-label="ปรับตำแหน่งที่เลือก">
+              <strong className="font-mono">{selectedCell.label}</strong>
+              {selectedCell.device ? <span>มีเครื่อง {selectedCell.device.computerCode} ผูกอยู่</span> : <>
+                <button type="button" className={buttonClass} disabled={selectedCell.kind === 'seat'} onClick={() => editSelectedPosition('seat')}>กำหนดเป็นที่นั่ง</button>
+                <button type="button" className={buttonClass} disabled={selectedCell.kind === 'unused'} onClick={() => editSelectedPosition('unused')}>กำหนดเป็นพื้นที่ว่าง</button>
+              </>}
+            </div>}
           </form>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs text-slate-500">จำนวนแถว</p><p className="mt-1 text-xl font-bold text-slate-900">{selectedRoom.rows}</p></div>
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><p className="text-xs text-slate-500">จำนวนคอลัมน์</p><p className="mt-1 text-xl font-bold text-slate-900">{selectedRoom.columns}</p></div>
-          </div>
+          <dl aria-label="สรุปผังและความจุ" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {[
+              ['จำนวนแถว', selectedRoom.rows], ['จำนวนคอลัมน์', selectedRoom.columns],
+              ['ตำแหน่งในผัง', selectedRoom.rows * selectedRoom.columns], ['ที่นั่งจริง', physicalCount], ['เครื่องทั้งหมด', roomDevices.length],
+              ['เครื่องพร้อมใช้งาน', roomDevices.filter((device) => device.status === 'ready').length],
+              ['เครื่องบำรุงรักษา', roomDevices.filter((device) => device.status === 'maintenance').length],
+              ['เครื่องปิดใช้งาน', roomDevices.filter((device) => device.status === 'inactive').length],
+              ['ที่นั่งไม่มีเครื่อง', emptyCount], ['พื้นที่ว่าง / ทางเดิน', grid.filter(({ kind }) => kind === 'unused').length],
+              ['ตำแหน่งที่ยังไม่กำหนด', grid.filter(({ kind }) => kind === 'unset').length],
+              ['ความจุสอบพร้อมจัดสรร', projectedRoom ? availableExamSeats(projectedRoom).length : 0],
+            ].map(([label, count]) => <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+              <dt className="text-xs text-slate-600">{label}</dt><dd className="font-mono text-base font-semibold">{count}</dd>
+            </div>)}
+          </dl>
         )}
 
         {layoutError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{layoutError}</p>}
         <div className="rounded-xl bg-slate-100 p-3 text-center text-xs font-semibold text-slate-600">ด้านหน้าห้อง / กระดาน</div>
-        {!roomSeats(selectedRoom.id).length ? (
-          <p className="p-8 text-center text-sm text-slate-500">ยังไม่ได้กำหนดผังที่นั่ง</p>
+        {!grid.length ? (
+          <p className="p-8 text-center text-sm text-slate-500">ยังไม่มีตำแหน่งในผัง</p>
         ) : (
-          <div className="overflow-x-auto pb-3">
-            <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${selectedRoom.columns}, minmax(100px, 1fr))` }}>
-              {roomSeats(selectedRoom.id).sort((a, b) => a.row - b.row || a.column - b.column).map((seat) => {
-                const device = state.computers.find((item) => item.seatId === seat.id);
-                return <button key={seat.id} type="button" onClick={() => openEditor('computer', device?.id, seat.id)} className={`flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-xs focus-visible:outline-2 focus-visible:outline-blue-600 ${device ? 'border-blue-200 bg-blue-50/50' : 'border-dashed border-slate-300'}`}><strong>{seat.seatCode}</strong><Monitor size={16} /><span>{device?.computerCode || 'ไม่มีเครื่อง'}</span>{device && <Status status={device.status} />}</button>;
+          <div className="max-h-[55vh] overflow-auto pb-3" tabIndex={0} aria-label="เลื่อนผังที่นั่ง">
+            <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${gridDimensions?.columns}, minmax(104px, 1fr))` }}>
+              {grid.map((cell) => {
+                const { device, seat, label, kind, key } = cell;
+                const description = kind === 'unused' ? 'พื้นที่ว่าง / ทางเดิน' : kind === 'unset' ? 'ยังไม่กำหนดตำแหน่ง' : device?.computerCode || 'ไม่มีเครื่อง';
+                return <button key={key} type="button" aria-pressed={isEditingLayout ? selectedCell?.key === key : undefined}
+                  aria-label={`${label} ${description}${device ? ` ${readinessLabels[device.status]}` : ''}`}
+                  onClick={() => {
+                    if (isEditingLayout) setSelectedPosition(cell);
+                    else if (seat) openEditor('computer', device?.id, seat.id);
+                    else beginLayoutEdit(cell);
+                  }}
+                  className={`flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border p-2 text-xs focus-visible:outline-2 focus-visible:outline-blue-600 aria-pressed:ring-2 aria-pressed:ring-blue-600 ${
+                    kind !== 'seat' ? 'border-dashed border-slate-300 bg-slate-50 text-slate-500' :
+                    device?.status === 'ready' ? 'border-emerald-200 bg-emerald-50' :
+                    device?.status === 'maintenance' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-slate-100'
+                  }`}>
+                  <strong className="font-mono">{label}</strong>{kind === 'seat' && <Monitor size={15} />}
+                  <span className={device ? 'max-w-full break-all font-mono' : ''}>{description}</span>{device && <Status status={device.status} />}
+                </button>;
               })}
             </div>
           </div>
@@ -272,7 +362,7 @@ export const RoomComputerSetup: React.FC = () => {
     {tab === 'computers' && <DataTable headings={['หมายเลขเครื่อง', 'ชั้น', 'ห้อง / ที่นั่ง', 'Serial Number', 'IP Address', 'MAC Address', 'สถานะ', 'การดำเนินการ']} emptyMessage={!filteredComputers.length ? state.computers.length ? 'ไม่พบข้อมูลที่ตรงกับตัวกรอง' : 'ยังไม่มีเครื่องคอมพิวเตอร์' : undefined}>{filteredComputers.map((device) => { const path = devicePath(device.seatId); return <tr key={device.id}><td className="font-semibold">{device.computerCode}</td><td>{floorText(path.floor?.id)}</td><td className="whitespace-nowrap">{path.room ? `${path.physicalRoom?.roomCode || 'ยังไม่ระบุ'} / ${path.seat?.seatCode}` : 'ยังไม่กำหนด'}</td><td>{device.serialNumber || <span className="text-amber-700">ยังไม่ระบุ</span>}</td><td className="font-mono">{device.ipAddress}</td><td className="whitespace-nowrap font-mono">{device.macAddress}</td><td><Status status={device.status} /></td><td>{computerActions(device.id)}</td></tr>; })}</DataTable>}
 
     <Modal isOpen={Boolean(editor)} onClose={() => setEditor(null)} title={`${editor?.id ? 'แก้ไข' : 'เพิ่ม'}${editor?.kind === 'room' ? 'ห้องสอบ' : 'เครื่องคอมพิวเตอร์'}`} maxWidth="640"><form onSubmit={submit} className="space-y-4">
-        {editor?.kind === 'computer' && <div className="grid gap-3 sm:grid-cols-2">{(['computerCode', 'serialNumber', 'ipAddress', 'macAddress'] as const).map((key) => <Field key={key} label={({ computerCode: 'หมายเลขเครื่อง', serialNumber: 'Serial Number', ipAddress: 'IP Address', macAddress: 'MAC Address' })[key]}><input required value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} className={inputClass} /></Field>)}</div>}
+        {editor?.kind === 'computer' && <div className="grid gap-3 sm:grid-cols-2">{(['computerCode', 'serialNumber', 'ipAddress', 'macAddress'] as const).map((key) => <Field key={key} label={({ computerCode: 'หมายเลขเครื่อง', serialNumber: 'Serial Number', ipAddress: 'IP Address', macAddress: 'MAC Address' })[key]}><input required={key !== 'serialNumber' || !currentDevice || Boolean(currentDevice.serialNumber)} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} className={inputClass} /></Field>)}</div>}
         <Field label="ชั้น"><input value="ชั้น 4" readOnly className={inputClass} /></Field>
         {editor?.kind === 'room' && <Field label="ห้อง"><input className={inputClass} value={state.physicalRooms.find((physical) => physical.id === form.physicalRoomId)?.roomCode || ''} readOnly /></Field>}
         {editor?.kind === 'computer' && <><Field label="ห้องสอบ"><select disabled={!form.floorId} required={Boolean(form.floorId)} value={form.roomId} onChange={(event) => setForm({ ...form, roomId: event.target.value, seatId: '' })} className={inputClass}><option value="">เลือกห้องสอบ</option>{formRooms.map((room) => <option key={room.id} value={room.id}>{resolveExamRoom(state, room).physicalRoom?.roomCode || 'ยังไม่ระบุ'}</option>)}</select></Field><Field label="ที่นั่ง"><select disabled={!form.roomId} required={Boolean(form.roomId)} value={form.seatId} onChange={(event) => setForm({ ...form, seatId: event.target.value })} className={inputClass}><option value="">เลือกที่นั่งว่าง</option>{formSeats.map((seat) => <option key={seat.id} value={seat.id}>{seat.seatCode}</option>)}</select></Field>{editor.id && <button type="button" className={buttonClass} onClick={() => setForm({ ...form, floorId: '', roomId: '', seatId: '' })}>นำเครื่องออกจากที่นั่ง</button>}</>}

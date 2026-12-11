@@ -151,6 +151,8 @@ before introducing new parallel implementations.
 
 Style UI with Tailwind CSS utilities.
 
+Use the shared Tailwind typography tokens in `src/index.css`. `font-sans` uses self-hosted Sarabun for Thai and English with Noto Sans Thai as a fallback. `font-mono` uses self-hosted IBM Plex Mono for identifiers, code and numerical statistics. Apply it to identifier fragments separately from descriptive text. Keep the body base at 16px with a line height of 1.6. Use 12–14px for tables and forms, 10–11px for captions and status labels, 16–18px for card and dialog headings, and 20–24px for application page headings. Use 24–30px for prominent teaching periods and 30–48px for landing headings. Keep font assets and OFL files in `public/fonts/`. UI fonts must load from the application origin.
+
 No ESLint or formatter is currently configured.
 
 Interface copy is Thai-only unless explicitly requested otherwise.
@@ -486,7 +488,7 @@ Use:
 
 for derived academic-year and student-year calculations.
 
-Use the central current academic year already provided by the application.
+Use the shared academic calendar in `src/utils/academicCalendar.ts`. The Bangkok-local recurring boundaries are June 1 for the academic year and semester 1, December 1 for semester 2 and April 1 for summer. Legacy manual year settings are compatibility data. Keep the academic calendar independent of exam time simulation and Admin browsing filters.
 
 Do not use the device calendar year directly.
 
@@ -544,6 +546,10 @@ instead of implementing separate behavior in each page.
 ## Student Management UI
 
 Admin can create Student Masters in bulk through StudentImportDialog. Reuse readRosterFile and reviewNewStudents for UTF-8 CSV, first-sheet XLSX and text-table PDF (10 MB limit). Offer the CSV template and select active Major, admission year and optional scoped Class Group per batch. Preview and skip matching Master rows and identical repeats. Block the entire new-record batch on identity, year or validation conflicts. Recheck all identities at confirmation and report success after journal commit. Teacher roster import matches existing active Section members and stores importedStudentIds on the exam.
+
+Admin Section roster import reuses the same Student validators and readers. It may create a Master only when the new Student's explicit academic context is valid. Use existing Student IDs and Section overrides, reject identity and same-period Section conflicts, preserve configured exclusions, and journal Students, Courses and affected Exam snapshots together. Teacher roster import cannot create Student Masters.
+
+The Admin Section roster opens to effective members. Adding selected active Students uses existing Section overrides, keeps exclusions in force, and uses the existing Section roster command. Use the group and exception editor for explicit changes to historical cohort or exclusion configuration. The integrated import is accessible from the roster and shares the CSV/XLSX/PDF pipeline.
 
 Admin Student Management should clearly display academic information.
 
@@ -609,6 +615,8 @@ Do not permanently save duplicated Faculty and Department values if they can be 
 ---
 
 ## Student Filters
+
+Admin Student Management uses one table with canonical Major codes and a collapsed-by-default Advanced Academic Filter panel. Keep full Major labels in detail, forms and selectors. Academic filters intersect with search and the three independent status filters. Collapsing retains the selections and shows the active academic filter count. Provide separate academic-only and full resets. FE-02.5.2 supersedes the admission-year grouping view and the Student Management CSV export action. Preserve Student import and CSV exports in other workflows.
 
 Student Management may support filters for:
 
@@ -712,6 +720,8 @@ Search for legacy usages such as `groupId`, `groupIds`, legacy group codes, and 
 ## Course and Section Domain
 
 Keep Course Catalog available without a teaching assignment. Explicit plans are optional `Course.plannedTerms` records keyed by the Course and academic year + semester. Existing Sections contribute terms through the same offering selector. Teachers and cohorts are assigned to Sections. Keep the current academic year independent from Admin browsing filters and block moves across Courses or terms when an Exam references the Section.
+
+Admin creates Sections in a three-step wizard. Select the academic period and Primary Teacher together, configure Courses and Co-Teachers in an internally scrolling assignment table, then review and confirm. Section numbers are read-only and follow the highest existing number in that Course and period. Bulk teaching CSV/XLSX uses explicit file numbers and canonical Teacher profile emails. New missing Courses require explicit approval and Faculty selection. Skip matching records, block invalid or conflicting batches, and journal the Catalog with its Sections together. New Sections start with pending rosters.
 
 Course and section rules live primarily in:
 
@@ -1064,12 +1074,18 @@ Do not silently assign students from the wrong Major or admission year.
 
 Validate usable computers within the selected row range and columns. Simultaneous room reservations require disjoint row ranges. Allocate seats on save, preserve valid assignments on edit, and log a move with student, teacher, source, destination, time and reason. Keep simulated risk events distinct from authorized seat changes in the exam activity report.
 
+Keep the fixed Floor 4 room catalog. Rows and columns describe a per-room envelope. Physical seats and devices keep their IDs, and optional unused coordinates are persisted on the existing Exam Room record. Preserve unclassified legacy gaps. Prevent destructive edits of occupied seats and protected exam or audit references. Compute ready capacity through the same projected room and allocation selector used by the Teacher Wizard. Persist Room and Computer mutations with the existing redo journal.
+
 The Teacher `จัดการรายวิชา & กลุ่มเรียน` page is course-first, then Section-first. Only assigned Sections may be shown. Student master records remain Admin-managed. Individual exceptions to cohort membership use `includedStudentIds` and `excludedStudentIds` on existing Sections in `securelab_courses`; effective membership is base cohort plus inclusions minus exclusions. Teacher add/move operations must validate both Section assignments, prevent duplicates and cross-course moves, and never modify Student master data. Before an override changes an in-progress or completed exam's Section, freeze that exam's eligible student IDs; upcoming exams continue using the effective live roster.
 
 
 Teacher exam setup lives in `src/components/teacher/ExamCreationWizard.tsx` and `src/services/examWizard.ts`. The `จัดการสอบ` page lives in `src/components/teacher/CourseExamSessionManager.tsx`; its canonical exam filters live in `src/services/teacherExamManagement.ts`.
 
-The exam Wizard has six steps: exam information, eligible students, schedule and Exam Room, online/offline mode, policies, and review/save. Course and Section choices must be authorized through Primary Teacher or Co-Teacher assignments. Resolve eligible students through existing Section cohorts. Validate the time range, room conflict, and capacity before final creation. Policies are frontend configuration only; do not imply that an Agent, network control, or biometric verification is enforced.
+The exam Wizard has six steps: exam information, eligible students, schedule and Exam Room, online/offline mode, policies, and review/save. New exams use the canonical Bangkok academic period and authorized active Primary Teacher or Co-Teacher assignments. Editing uses the original Exam Section period and Course. Require canonical Section selection in the Wizard. Resolve participants through the effective Section roster. Store manual and imported explicit subsets in importedStudentIds, with the selection method in draft state only. An empty subset remains explicit and cannot be published. Exam import validates identities against existing eligible Student IDs.
+
+The ordinary Wizard selects a whole-room opening using projected ready capacity and reservation intervals including working-time extensions. Final creation validates again and reserves the whole envelope with initial assigned seats. Reopening and transport grace do not reserve additional working time. Area management for authorized upcoming exams validates row-range conflicts and capacity, previews any seat reassignment, requires a reason, and journals exam, seats, and audit together. Preserve existing shared-room layouts on unrelated edits. Keep the separate active-exam seat-movement workflow. Put the canonical Question Count first in the file policy substep. Policies are frontend configuration only; do not imply that an Agent, network control, or biometric verification is enforced.
+
+Apply ADR-16 / BP09 at the working-time extension command, using the canonical room, row-range and half-open interval checks against all reservations. Journal timing and seat changes with the related audit events before reporting success. Reject stale draft writes after related canonical data changes. Report unavailable and ineligible assignments for explicit correction before reallocation; upcoming automatic assignment fills open seats and preserves valid assignments.
 
 Keep incomplete drafts separate from canonical `ExamSession` records under `securelab_teacher_exam_drafts_v1`. Saving a draft must not create a canonical exam. Editing an existing exam must preserve its stable ID and current status restrictions. A created exam should appear in monitoring through canonical state, not a duplicate monitoring record.
 
@@ -1085,6 +1101,8 @@ After academic changes, verify all role portals.
 
 ### Admin Flow
 
+The Admin sidebar routes legacy biometric and security hashes to the dashboard. Keep mock enrollment and verification, individual exam settings, stored policies, dashboard alerts and audit history available in their existing workflows.
+
 Verify:
 
 * academic CRUD
@@ -1095,6 +1113,8 @@ Verify:
 * migrations
 
 ### Teacher Flow
+
+Expose the existing seating workspace through the authorized exam detail in Exam Management and Live Exam Monitoring. Keep area management in Exam Management. The read-only Teacher Profile follows the answer repository in the sidebar. Resolve its Teacher Master by the authenticated Mock Account ID and Teacher subject ID, apply the canonical Bangkok Academic Calendar to assigned Sections and authorized exams, and keep account identity in memory.
 
 Verify:
 
@@ -1329,7 +1349,9 @@ Do not regenerate unrelated upload state when renaming a file.
 
 ## Submission Filename Rules
 
-The teacher selects the exam type and may append a title suffix (การทดสอบย่อย - ครั้งที่ 1). Use the exam questionCount for student question buttons. Use the selected question number in the generated filename; uploadSequence remains a storage sequence. Confirm replacement in the shared modal when an extension already exists for the same question and attempt. Preserve preview, rename and delete actions.
+The teacher selects the exam type and may append a title suffix (การทดสอบย่อย - ครั้งที่ 1). Use the exam questionCount for student question buttons. Use the selected question number in the generated filename; uploadSequence remains a storage sequence. For default questions, confirm replacement in the shared modal when an extension already exists for the same question and attempt. When an explicit file-count rule or required type quantity permits multiple files, support adding files of the same extension and replacing a selected upload with confirmation. Preserve preview, rename and delete actions.
+
+Optional sparse question requirements use the existing exam questionCount. Resolve defaults, validate configurations, and evaluate admission and completeness through src/services/questionSubmission.ts. Question extensions must be a subset of the global allowed list. Required extension quantities are minimums per type, independent of permitted extensions and total file-count modes. Use the original extension and file size for admission and preserve the global minimum and per-file size constraints. Protect policy edits after exam activity starts or historical submissions exist. At expiry preserve eligible ready files and persist compliance with the submission without changing the prototype timing or future BP06A policy.
 
 Generated submission filenames must preserve the original extension.
 

@@ -6,7 +6,7 @@ import type { AcademicState } from '../src/types/academic';
 import type { MockAuthUser } from '../src/types/auth';
 import { rosterHeader } from '../src/services/rosterImport';
 import { readStored } from './fixtures';
-import { downloadStudentsCsv, studentLogin, studentStatus, studentsPage } from './studentAcceptanceSupport';
+import { studentLogin, studentStatus, studentsPage } from './studentAcceptanceSupport';
 
 const code = '6700000099001';
 const email = `s${code}@email.kmutnb.ac.th`;
@@ -35,7 +35,7 @@ async function openImport(page: Page) {
   return dialog;
 }
 
-test('CSV import skips matched registered and duplicate rows, then registers, suspends, reactivates and exports', async ({ page, browser }) => {
+test('CSV import skips matched registered and duplicate rows, then registers, suspends, reactivates', async ({ page, browser }) => {
   test.setTimeout(90_000);
   await studentsPage(page);
   const before = await readStored<Student[]>(page, 'securelab_students');
@@ -132,11 +132,14 @@ test('CSV import skips matched registered and duplicate rows, then registers, su
   await expect(importedRow.getByRole('cell').nth(7)).toHaveText('ลงทะเบียนแล้ว');
   await expect(importedRow.getByRole('cell').nth(8)).toHaveText('ลงทะเบียนแล้ว');
   await page.getByRole('textbox', { name: 'ค้นหานักศึกษา' }).fill(code);
-  const { rows, download } = await downloadStudentsCsv(page);
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).toEqual([code, name, email, 'คณะเทคโนโลยีและการจัดการอุตสาหกรรม',
-    'ภาควิชาเทคโนโลยีสารสนเทศ', 'สาขาวิชาวิศวกรรมสารสนเทศและเครือข่าย', '67', '3', 'INET-DE-RA', 'active']);
-  await download.saveAs(test.info().outputPath('fe013-cross-role.csv'));
+  await expect(importedRow).toHaveCount(1);
+  await expect(importedRow.getByRole('cell').nth(1)).toContainText(name);
+  await expect(importedRow.getByRole('cell').nth(1)).toContainText(email);
+  await expect(importedRow.getByRole('cell').nth(2)).toHaveText('INET');
+  await expect(importedRow.getByRole('cell').nth(3)).toHaveText('67');
+  await expect(importedRow.getByRole('cell').nth(4)).toHaveText('3');
+  await expect(importedRow.getByRole('cell').nth(5)).toHaveText('INET-DE-RA');
+  await expect(page.getByRole('button', { name: 'ส่งออก CSV', exact: true })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath('fe013-reactivated.png') });
   expect((await readStored<Student[]>(page, 'securelab_students')).filter((student) => student.studentCode === code)).toEqual([created]);
   expect((await accounts()).filter((account) => account.subjectId === created.id)).toEqual(linked);
@@ -249,7 +252,7 @@ test('academic seed renders the approved hierarchy and Admin can add another Fac
   await expect(page.getByRole('row').filter({ hasText: 'คณะทดสอบ FE-01' })).toBeVisible();
 });
 
-test('catalog, planned offering, Section, term filters and Teacher projection work together', async ({ page }) => {
+test('catalog, derived offering, Section, term filters and Teacher projection work together', async ({ page }) => {
   test.setTimeout(55_000);
   const nav = await admin(page);
   await nav.getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
@@ -264,18 +267,15 @@ test('catalog, planned offering, Section, term filters and Teacher projection wo
   await page.getByRole('tab', { name: 'รายวิชาที่เปิดสอน' }).click();
   await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('2568');
   await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('summer');
-  await page.getByRole('button', { name: 'เพิ่มแผนเปิดสอน' }).click();
-  const plan = page.getByRole('dialog', { name: 'เพิ่มแผนเปิดสอน' });
-  await plan.getByLabel('รายวิชา', { exact: true }).selectOption(master.id);
-  await plan.getByRole('button', { name: 'บันทึกแผนเปิดสอน' }).click();
-  const offeringRow = page.getByRole('row').filter({ hasText: 'FE01TEST' });
-  await expect(offeringRow).toContainText('วางแผนเปิดสอน');
-  await expect(offeringRow).toContainText('0 ท่าน');
-  await offeringRow.getByRole('button', { name: 'เพิ่มตอนเรียน' }).click();
+  await expect(page.getByRole('button', { name: 'เพิ่มแผนเปิดสอน' })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'รายวิชาทั้งหมด' }).click();
+  await page.getByRole('row').filter({ hasText: 'FE01TEST' }).getByRole('button', { name: 'เปิดตอนเรียน', exact: true }).click();
   const editor = openingDialog(page);
-  await expect(editor.getByLabel(/ปีการศึกษา/)).toHaveValue('2568');
-  await expect(editor.getByLabel(/ภาคการศึกษา/)).toHaveValue('summer');
+  await editor.getByLabel('ปีการศึกษา').selectOption('2568');
+  await editor.getByLabel('ภาคการศึกษา').selectOption('summer');
   await createOneSection(editor);
+  await page.getByRole('tab', { name: 'รายวิชาที่เปิดสอน' }).click();
+  const offeringRow = page.getByRole('row').filter({ hasText: 'FE01TEST' });
   await expect(offeringRow).toContainText('1 ท่าน');
   await configureOneCohort(page, 'FE01TEST', 'INET-DE-RA');
   const row = page.getByRole('row').filter({ hasText: 'FE01TEST' });
@@ -289,6 +289,8 @@ test('catalog, planned offering, Section, term filters and Teacher projection wo
   await page.goto('/');
   await page.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
   await page.getByRole('navigation', { name: 'เมนูอาจารย์ผู้สอน' }).getByRole('button', { name: /จัดการรายวิชา/ }).click();
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('2568');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('summer');
   await expect(page.getByText('FE01TEST', { exact: true })).toBeVisible();
 });
 

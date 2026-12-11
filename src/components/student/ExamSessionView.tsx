@@ -29,7 +29,8 @@ import { FinalSubmissionConfirmation } from './FinalSubmissionConfirmation';
 import { SecureLabBrandHeader } from '../common/SecureLabBrandHeader';
 import { formatFileSize } from '../../utils/fileSize';
 import { getEffectiveExamStatus } from '../../services/examStatus';
-import { getExamQuestionCount } from '../../services/examWizard';
+import { answerFileCountError, answerFileError, fileCountLabels, getExamQuestionCount, getFileExtension,
+  questionCompliance, resolveQuestionPolicy, submissionCompliance } from '../../services/questionSubmission';
 import { useExamClock } from '../../utils/useExamClock';
 import { getEffectiveNow } from '../../services/demoTime';
 import { canSubmitStudentAttempt, FRONTEND_DEMO_MODE, getStudentAttemptStagingKey, isDemoSubmissionRetry } from '../../services/studentDemoRetry';
@@ -166,8 +167,13 @@ export const ExamSessionView: React.FC = () => {
     question: string;
     files: File[];
     conflicts: StagedUploadRecord[];
+    targetId?: string;
   } | null>(null);
   const preparing = useRef(false);
+  const submitting = useRef(false);
+  const replacementInput = useRef<HTMLInputElement>(null);
+  const replacementTarget = useRef<StagedUploadRecord | null>(null);
+  const configured = activeExam?.fileRequirements.questionRequirements !== undefined;
   const [fileMutationPending, setFileMutationPending] = useState(false);
   const [stagingLoaded, setStagingLoaded] = useState(false);
   const [timeoutStatus, setTimeoutStatus] = useState<'idle' | 'processing' | 'submitted' | 'no_files'>('idle');
@@ -309,11 +315,6 @@ export const ExamSessionView: React.FC = () => {
     };
   }, [stagingSessionKey]);
 
-  const getFileExtension = (fileName: string) => {
-    if (!fileName.includes('.')) return '';
-    return `.${fileName.split('.').pop()?.toLowerCase() || ''}`;
-  };
-
   const normalizeFilenamePart = (value: string) => value
     .toLowerCase()
     .replace(/[\s-]+/g, '_')
@@ -341,95 +342,95 @@ export const ExamSessionView: React.FC = () => {
     );
   };
 
-  const validateSelectedFile = (file: File) => {
-    const extension = getFileExtension(file.name);
-    const accepted = (activeExam?.fileRequirements?.acceptedExtensions || ['.zip', '.py'])
-      .map((acceptedExtension) => acceptedExtension.toLowerCase());
-    const maxMb = activeExam?.fileRequirements?.maxSizeMb || 25;
-    const maxBytes = maxMb * 1024 * 1024;
-
-    if (!accepted.includes(extension)) {
-      return `Unsupported file type (${extension || 'none'}). Only ${accepted.join(', ')} are permitted.`;
-    }
-    if (file.size === 0) {
-      return 'ไฟล์ที่เลือกว่างเปล่า (0 ไบต์) กรุณาเลือกไฟล์ที่มีคำตอบของคุณ';
-    }
-    if (file.size > maxBytes) {
-      return `File exceeds maximum limit (${(file.size / 1024 / 1024).toFixed(2)} MB > ${maxMb} MB).`;
-    }
-    return undefined;
-  };
-
   const createStagedRecord = (
     file: File,
+    number: number,
     uploadSequence: number,
+    admittedAtMs: number,
   ): StagedUploadRecord => {
     const extension = getFileExtension(file.name);
-    const errorReason = validateSelectedFile(file);
 
     return {
       uploadId: globalThis.crypto?.randomUUID?.() || `upload_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
       uploadSequence,
       sessionKey: stagingSessionKey,
       originalName: file.name,
-      questionNumber: Number(question),
-      submissionName: generateSubmissionName(file, Number(question)),
+      questionNumber: number,
+      submissionName: generateSubmissionName(file, number),
       sizeBytes: file.size,
       extension,
       lastUpdated: new Date().toISOString(),
-      progress: errorReason ? 0 : 1,
-      status: errorReason ? 'invalid' : 'uploading',
-      errorReason,
+      admittedAtMs,
+      reopeningDeadlineMs: reopeningExpiresAt > admittedAtMs ? reopeningExpiresAt : undefined,
+      progress: 1,
+      status: 'uploading',
       blob: file,
     };
   };
 
-  const stageSelectedFiles = async (files: File[], confirmed = false) => {
-    if (!canUpload) {
+  const stageSelectedFiles = async (files: File[], confirmed = false, targetId?: string) => {
+    const admittedAtMs = getEffectiveNow().getTime();
+    if (!canUpload || !activeExam || (configured && admittedAtMs >= deadline)) {
       notifyUploadLocked();
       return;
     }
 
     if (!files.length || !stagingLoaded || preparing.current) return;
-    if (!question || Number(question) > questionCount) {
-      showToast('กรุณาเลือกข้อสอบก่อนเลือกไฟล์', '', 'info');
+    const target = targetId ? currentAttemptFiles.find((file) => file.uploadId === targetId) : undefined;
+    if (targetId && (!target || files.length !== 1 || target.extension !== getFileExtension(files[0].name) || target.status === 'submitted')) {
+      showToast('แทนที่ไฟล์ไม่ได้', 'กรุณาเลือกไฟล์นามสกุลเดียวกับต้นฉบับ', 'error');
       return;
+    }
+    const number = target?.questionNumber ?? Number(question);
+    for (const file of files) {
+      const error = answerFileError(activeExam, { questionNumber: number, originalName: file.name, sizeBytes: file.size });
+      if (error) { showToast('ไฟล์ไม่ผ่านเงื่อนไข', error, 'error'); return; }
     }
     const extensions = files.map((file) => getFileExtension(file.name));
-    if (new Set(extensions).size !== files.length) {
-      showToast('เลือกได้หนึ่งไฟล์ต่อนามสกุลในแต่ละข้อ', 'กรุณาเลือกไฟล์อีกครั้ง', 'error');
-      return;
-    }
-    const replaced = stagedFiles.filter((file) => file.questionNumber === Number(question) && extensions.includes(file.extension));
-    const invalid = files.find((file) => validateSelectedFile(file));
-    if (invalid) {
-      showToast('ไฟล์ไม่ผ่านเงื่อนไข', validateSelectedFile(invalid), 'error');
-      return;
-    }
+    const policy = resolveQuestionPolicy(activeExam, number);
+    const replaced = target ? [target] : policy.multiplePerExtension ? [] :
+      currentAttemptFiles.filter((file) => file.questionNumber === number && extensions.includes(file.extension));
+    const remaining = currentAttemptFiles.filter((file) => !replaced.includes(file));
+    const countError = answerFileCountError(activeExam, number, [
+      ...remaining.filter((file) => file.questionNumber === number).map((file) => file.extension), ...extensions,
+    ]);
+    if (countError) { showToast('ไฟล์ไม่ผ่านเงื่อนไข', countError, 'error'); return; }
     if (replaced.some((file) => file.status === 'uploading')) {
       showToast('กรุณารอให้ไฟล์เดิมอัปโหลดเสร็จก่อน', '', 'info');
       return;
     }
     if (replaced.length && !confirmed) {
-      setReplacement({ question, files, conflicts: replaced });
+      setReplacement({ question: String(number), files, conflicts: replaced, targetId });
       return;
     }
     preparing.current = true;
     setFileMutationPending(true);
     try {
       const sequences = await reserveUploadSequences(stagingSessionKey, files.length - replaced.length);
+      const used = new Set(remaining.map((file) => file.submissionName.toLowerCase()));
       let nextNew = 0;
       const records = files.map((file) => {
         const old = replaced.find((item) => item.extension === getFileExtension(file.name));
-        const record = createStagedRecord(file, old?.uploadSequence ?? sequences[nextNew++]);
-        return old ? { ...record, uploadId: old.uploadId, submissionName: old.submissionName } : record;
+        const record = createStagedRecord(file, number, old?.uploadSequence ?? sequences[nextNew++], admittedAtMs);
+        if (old) return { ...record, uploadId: old.uploadId, submissionName: old.submissionName };
+        if (policy.multiplePerExtension && used.has(record.submissionName.toLowerCase())) {
+          const base = record.submissionName.slice(0, -record.extension.length);
+          record.submissionName = `${base}_${record.uploadSequence}${record.extension}`;
+        }
+        used.add(record.submissionName.toLowerCase());
+        return record;
       });
-      const remaining = stagedFiles.filter((file) => !replaced.includes(file));
       if (records.some((record) => remaining.some((file) => file.submissionName.toLowerCase() === record.submissionName.toLowerCase()))) {
         showToast('ชื่อไฟล์ซ้ำ', 'กรุณาเปลี่ยนชื่อไฟล์เดิมก่อน', 'error');
         return;
       }
-      await saveQuestionFiles(records);
+      await saveQuestionFiles(records, (stored) => {
+        if (configured && getEffectiveNow().getTime() >= deadline) return false;
+        if (replaced.some((old) => !stored.some((item) => item.uploadId === old.uploadId && item.lastUpdated === old.lastUpdated && item.status === old.status))) return false;
+        const next = [...stored.filter((file) => !replaced.some((old) => old.uploadId === file.uploadId)), ...records];
+        return new Set(next.map((file) => file.submissionName.toLowerCase())).size === next.length &&
+          !answerFileCountError(activeExam, number, next.filter((file) => file.questionNumber === number).map((file) => file.extension));
+      });
       const ids = new Set(records.map((record) => record.uploadId));
       setStagedFiles((previous) => [...previous.filter((file) => !ids.has(file.uploadId)), ...records]);
       records.forEach((record) => startMockUpload(record));
@@ -604,17 +605,8 @@ export const ExamSessionView: React.FC = () => {
       'ตรวจสอบรายการส่งก่อนส่งซ้ำ ประวัติการส่งและไฟล์ชั่วคราวจัดเก็บแยกกัน', 'warning'));
   };
 
-  const isIntegrityValid = (file: StagedUploadRecord) => {
-    const accepted = (activeExam?.fileRequirements.acceptedExtensions || ['.zip', '.py'])
-      .map((acceptedExtension) => acceptedExtension.toLowerCase());
-    const maxBytes = (activeExam?.fileRequirements.maxSizeMb || 25) * 1024 * 1024;
-    return file.status === 'ready' &&
-      file.blob instanceof Blob &&
-      file.sizeBytes > 0 &&
-      file.blob.size === file.sizeBytes &&
-      accepted.includes(file.extension.toLowerCase()) &&
-      file.sizeBytes <= maxBytes;
-  };
+  const isIntegrityValid = (file: StagedUploadRecord) => !!activeExam && file.status === 'ready' &&
+    file.blob instanceof Blob && file.blob.size === file.sizeBytes && !answerFileError(activeExam, file);
 
   const startSubmissionProcess = () => {
     if (!canUpload || !activeExam || !currentStudent) {
@@ -623,7 +615,7 @@ export const ExamSessionView: React.FC = () => {
       return;
     }
 
-    if (preparing.current) return;
+    if (preparing.current || submitting.current) return;
     const readyFiles = currentAttemptFiles.filter((file) => file.status === 'ready');
     const requiredCount = activeExam.fileRequirements.requiredFileCount || 1;
     const hasBlockingFiles = currentAttemptFiles.some(
@@ -631,16 +623,17 @@ export const ExamSessionView: React.FC = () => {
     );
     const hasIntegrityFailure = readyFiles.some((file) => !isIntegrityValid(file));
 
-    if (readyFiles.length < requiredCount || hasBlockingFiles || hasIntegrityFailure) {
+    if (submissionCompliance(activeExam, readyFiles).status === 'incomplete' || hasBlockingFiles || hasIntegrityFailure) {
       setShowConfirmModal(false);
       showToast(
-        'Files Not Ready',
-        `Wait for all uploads to finish and prepare at least ${requiredCount} readable, valid file${requiredCount === 1 ? '' : 's'}.`,
+        'ไฟล์ยังไม่พร้อมส่ง',
+        `ตรวจเงื่อนไขรายข้อและเตรียมไฟล์ที่พร้อมส่งอย่างน้อย ${requiredCount} ไฟล์`,
         'warning'
       );
       return;
     }
 
+    submitting.current = true;
     setShowConfirmModal(false);
     setPreviewUploadId(null);
     setSessionStep('checking');
@@ -657,18 +650,10 @@ export const ExamSessionView: React.FC = () => {
 
       if (step === 4) {
         clearInterval(interval);
-        setTimeout(() => {
+        setTimeout(async () => {
           setIsCheckingIntegrity(false);
-          const accepted = submitStudentFiles(
-            activeExam.id,
-            currentStudent.id,
-            readyFiles.map((file) => ({
-              uploadId: file.uploadId,
-              questionNumber: file.questionNumber,
-              submissionName: file.submissionName,
-              sizeBytes: file.sizeBytes,
-            }))
-          );
+          const accepted = await submitStudentFiles(activeExam.id, currentStudent.id, readyFiles.map(({ uploadId }) => uploadId), 'voluntary');
+          submitting.current = false;
           if (accepted) {
             setAttemptReceipt({ submittedAt: new Date().toISOString(), files: readyFiles });
             markFilesSubmitted(readyFiles);
@@ -688,8 +673,15 @@ export const ExamSessionView: React.FC = () => {
     (file) => file.status === 'uploading' || file.status === 'invalid' || file.status === 'failed'
   );
   const hasBlockingFiles = hasBlockingStagedFiles;
-  const canFinishExam =
-    canUpload && !fileMutationPending && readyFiles.length >= requiredFileCount && !hasBlockingFiles;
+  const compliance = activeExam ? submissionCompliance(activeExam, readyFiles) : undefined;
+  const receiptCompliance = configured && activeExam
+    ? attemptReceipt ? submissionCompliance(activeExam, attemptReceipt.files) : existingSubmission?.questionCompliance
+    : undefined;
+  const selectedQuestion = Number(question);
+  const selectedPolicy = activeExam && resolveQuestionPolicy(activeExam, selectedQuestion);
+  const selectedCompliance = configured && activeExam && selectedQuestion > 0
+    ? questionCompliance(activeExam, selectedQuestion, readyFiles.filter((file) => file.questionNumber === selectedQuestion).map((file) => file.extension)) : undefined;
+  const canFinishExam = canUpload && !fileMutationPending && compliance?.status === 'complete' && !hasBlockingFiles;
 
   const getStagedStatusLabel = (status: StagedUploadStatus) => {
     switch (status) {
@@ -710,8 +702,8 @@ export const ExamSessionView: React.FC = () => {
     return 'bg-red-50 text-red-700 border-red-200';
   };
 
-  const finalizeTimedOutSubmission = (files: StagedUploadRecord[]) => {
-    if (!activeExam || !currentStudent) return;
+  const finalizeTimedOutSubmission = async (files: StagedUploadRecord[]) => {
+    if (!activeExam || !currentStudent || submitting.current) return;
     const integrityFailures = files.filter(
       (file) => file.status === 'ready' && !isIntegrityValid(file)
     );
@@ -732,16 +724,9 @@ export const ExamSessionView: React.FC = () => {
       return;
     }
 
-    const accepted = submitStudentFiles(
-      activeExam.id,
-      currentStudent.id,
-      filesToSubmit.map((file) => ({
-        uploadId: file.uploadId,
-        questionNumber: file.questionNumber,
-        submissionName: file.submissionName,
-        sizeBytes: file.sizeBytes,
-      }))
-    );
+    submitting.current = true;
+    const accepted = await submitStudentFiles(activeExam.id, currentStudent.id, filesToSubmit.map(({ uploadId }) => uploadId), 'timeout');
+    submitting.current = false;
 
     if (!accepted) {
       setTimeoutStatus('idle');
@@ -1131,7 +1116,15 @@ export const ExamSessionView: React.FC = () => {
                     </div>
                   )}
                 </fieldset>
-                {question && stagedFiles.some((file) => file.questionNumber === Number(question)) && (
+                {selectedCompliance && selectedPolicy && <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm" aria-label="สถานะไฟล์รายข้อ">
+                  <strong>ข้อ {selectedQuestion} · พร้อมส่ง {selectedCompliance.files} ไฟล์</strong>
+                  <p>{selectedPolicy.count ? `${fileCountLabels[selectedPolicy.count.mode]} ${selectedPolicy.count.count} ไฟล์` : 'ใช้ข้อกำหนดทั่วไป'} · <span className="font-mono">{selectedPolicy.extensions.join(', ')}</span></p>
+                  {selectedPolicy.quantities.map(({ extension, count }) => <p key={extension}>ต้องส่ง <span className="font-mono">{extension}</span> อย่างน้อย {count} ไฟล์</p>)}
+                  <p role="status" className={selectedCompliance.issues.length ? 'text-amber-800' : 'text-emerald-800'}>
+                    {selectedCompliance.issues.join(' · ') || 'ครบตามเงื่อนไขรายข้อ'}
+                  </p>
+                </div>}
+                {question && !selectedPolicy?.multiplePerExtension && stagedFiles.some((file) => file.questionNumber === Number(question)) && (
                   <p className="text-sm text-amber-800">ข้อนี้มีไฟล์แล้ว หากเลือกนามสกุลเดิม ระบบจะถามก่อนแทนที่</p>
                 )}
                 <div
@@ -1154,7 +1147,7 @@ export const ExamSessionView: React.FC = () => {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept={(activeExam?.fileRequirements.acceptedExtensions || ['.zip', '.py']).join(',')}
+                    accept={(selectedPolicy?.extensions || []).join(',')}
                     onClick={(event) => event.stopPropagation()}
                     onChange={handleManualFileSelect}
                     className="hidden"
@@ -1167,7 +1160,7 @@ export const ExamSessionView: React.FC = () => {
                   <div className="text-xs text-gray-500 mt-1">
                     {isThai ? 'นามสกุลที่รองรับ: ' : 'Accepted extensions: '}
                     <span className="font-mono text-gray-700 font-medium">
-                      {(activeExam?.fileRequirements.acceptedExtensions || ['.zip', '.py']).join(', ')}
+                      {selectedPolicy?.extensions.join(', ')}
                     </span> • {isThai ? 'ขนาดสูงสุด ' : 'Max '}
                     {activeExam?.fileRequirements.maxSizeMb} MB{isThai ? ' ต่อไฟล์' : ' per file'}
                   </div>
@@ -1176,7 +1169,7 @@ export const ExamSessionView: React.FC = () => {
                 {/* Staged File List Table */}
                 <section className="min-w-0 scroll-mt-[176px] overflow-hidden bg-white border border-gray-200 rounded-2xl shadow-xs text-left">
                   <div className="px-4 py-3 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
                       <FileCheck className="w-4 h-4 text-blue-600" />
                       <span>
                         {isThai ? `ไฟล์ที่เตรียมส่ง (${currentAttemptFiles.length})` : `Files Prepared for Submission (${currentAttemptFiles.length})`}
@@ -1206,6 +1199,13 @@ export const ExamSessionView: React.FC = () => {
                           statusClass={getStagedStatusClass(file.status)}
                           onPreview={openFilePreview}
                           onRename={openRenameDialog}
+                            onReplace={configured ? (target) => {
+                              replacementTarget.current = target;
+                              if (replacementInput.current) {
+                                replacementInput.current.accept = target.extension;
+                                replacementInput.current.click();
+                              }
+                            } : undefined}
                           onRequestDelete={requestDeleteFile}
                         />
                       ))}
@@ -1215,12 +1215,16 @@ export const ExamSessionView: React.FC = () => {
                   {/* Submit Action Bar */}
                   <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3">
                     <span className="text-xs text-gray-500">
-                      {readyFiles.length >= requiredFileCount && !hasBlockingFiles
+                      {compliance?.status === 'complete' && !hasBlockingFiles
                         ? (isThai ? 'ไฟล์ทั้งหมดพร้อมสำหรับการส่งขั้นสุดท้าย' : 'All files are uploaded and ready for final submission.')
                         : (isThai ? `ต้องมีไฟล์พร้อมส่งอย่างน้อย ${requiredFileCount} ไฟล์ และไม่มีไฟล์ที่กำลังอัปโหลดหรือมีข้อผิดพลาด` : `Prepare at least ${requiredFileCount} ready file${requiredFileCount === 1 ? '' : 's'} and resolve all uploading, invalid, or failed files.`)}
                     </span>
 
-                    <button
+                      {configured && compliance?.status === 'incomplete' && <ul className="my-2 space-y-1 text-xs text-amber-800" aria-label="ไฟล์ที่ยังขาด">
+                        {compliance.issues.map((issue) => <li key={issue}>{issue}</li>)}
+                        {compliance.questions.filter((row) => row.issues.length).map((row) => <li key={row.questionNumber}>ข้อ {row.questionNumber} · {row.issues.join(' · ')}</li>)}
+                      </ul>}
+                      <button
                       type="button"
                       disabled={!canFinishExam}
                       onClick={() => setShowConfirmModal(true)}
@@ -1339,6 +1343,9 @@ export const ExamSessionView: React.FC = () => {
               <h2 className="text-2xl font-bold text-gray-900">
                 {isThai ? 'ยืนยันการส่งไฟล์สำเร็จ (ST7)' : 'Submission Confirmation (ST7)'}
               </h2>
+              {receiptCompliance && <p className={`mt-2 text-sm font-semibold ${receiptCompliance.status === 'complete' ? 'text-emerald-700' : 'text-amber-800'}`}>
+                {receiptCompliance.status === 'complete' ? 'ส่งครบตามเงื่อนไข' : 'บันทึกไฟล์ที่พร้อมส่งแล้ว แต่เงื่อนไขรายข้อยังไม่ครบ'}
+              </p>}
               <p className="text-xs text-emerald-700 font-medium mt-1">
                 {isThai
                   ? 'รับข้อมูลไฟล์คำตอบในต้นแบบแล้ว การตรวจแฮชยังไม่ดำเนินการ'
@@ -1355,20 +1362,20 @@ export const ExamSessionView: React.FC = () => {
             <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-2.5 text-xs mb-6">
               <div className="flex justify-between py-1 border-b border-gray-200">
                 <span className="text-gray-500">{isThai ? 'วิชา & กลุ่มเรียน:' : 'Course & Section:'}</span>
-                <span className="font-semibold text-gray-900 font-mono">
-                  {course?.courseCode} - {isThai ? 'กลุ่ม' : 'Sec'} {activeExam?.sectionNo}
+                <span className="font-semibold text-gray-900">
+                  <span className="font-mono">{course?.courseCode}</span> · {isThai ? 'กลุ่ม' : 'Sec'} <span className="font-mono">{activeExam?.sectionNo}</span>
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-gray-200">
                 <span className="text-gray-500">{isThai ? 'ผู้เข้าสอบ:' : 'Examinee:'}</span>
                 <span className="font-semibold text-gray-900">
-                  {currentStudent?.fullName} ({currentStudent?.studentCode})
+                  {currentStudent?.fullName} (<span className="font-mono">{currentStudent?.studentCode}</span>)
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-gray-200">
                 <span className="text-gray-500">{isThai ? 'ที่นั่งสอบ & เครื่อง:' : 'Station / Workstation:'}</span>
-                <span className="font-mono text-blue-700 font-medium">
-                  {isThai ? `ที่นั่ง ${seatNo}` : `Seat ${seatNo}`} • {seatStation?.machineNo}
+                <span className="text-blue-700 font-medium">
+                  {isThai ? 'ที่นั่ง' : 'Seat'} <span className="font-mono">{seatNo} • {seatStation?.machineNo}</span>
                 </span>
               </div>
               <div className="flex justify-between py-1 border-b border-gray-200">
@@ -1396,7 +1403,7 @@ export const ExamSessionView: React.FC = () => {
               </div>
               <div className="flex justify-between py-1">
                 <span className="text-gray-500">{isThai ? 'รหัสแฮชยืนยันความสมบูรณ์:' : 'Integrity Hash:'}</span>
-                <span className="font-mono text-[11px] text-gray-700 truncate max-w-[200px]">
+                <span className="text-caption text-gray-700 truncate max-w-[200px]">
                   ยังไม่มีข้อมูลการตรวจแฮช
                 </span>
               </div>
@@ -1553,7 +1560,7 @@ export const ExamSessionView: React.FC = () => {
             </button>
             <button type="button" onClick={() => {
               setReplacement(null);
-              if (replacement && replacement.question === question) void stageSelectedFiles(replacement.files, true);
+              if (replacement) void stageSelectedFiles(replacement.files, true, replacement.targetId);
             }} className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600">
               แทนที่ไฟล์
             </button>
@@ -1573,6 +1580,12 @@ export const ExamSessionView: React.FC = () => {
         </div>}
       </Modal>
 
+      {configured && <input ref={replacementInput} type="file" aria-label="ไฟล์สำหรับแทนที่" className="hidden" onChange={(event) => {
+        const target = replacementTarget.current;
+        if (target) void stageSelectedFiles(Array.from(event.target.files || []), false, target.uploadId);
+        replacementTarget.current = null;
+        event.target.value = '';
+      }} />}
       <FinalSubmissionConfirmation
         isOpen={showConfirmModal}
         isThai={isThai}

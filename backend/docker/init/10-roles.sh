@@ -2,6 +2,8 @@
 set -eu
 case "$POSTGRES_DB" in
   securelab_wp21_development|securelab_wp21_test) ;;
+  securelab_v6_clean_24bc91e7) [ "${SECURELAB_DB_TARGET:-}" = wp23-app ] || exit 1 ;;
+  securelab_v6_test_wp23_24bc91e7) [ "${SECURELAB_DB_TARGET:-}" = wp23-test ] || exit 1 ;;
   *) printf '%s\n' 'Unexpected WP21 database name' >&2; exit 1 ;;
 esac
 
@@ -33,7 +35,7 @@ CREATE ROLE securelab_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERI
 CREATE ROLE securelab_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
   NOREPLICATION NOBYPASSRLS PASSWORD :'migration_secret';
 SELECT current_database() AS dbname,
-       current_database() = 'securelab_wp21_test' AS is_test \gset
+       current_database() IN ('securelab_wp21_test', 'securelab_v6_test_wp23_24bc91e7') AS is_test \gset
 REVOKE ALL ON DATABASE :"dbname" FROM PUBLIC;
 REVOKE CONNECT ON DATABASE postgres, template1 FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"dbname" TO securelab_runtime, securelab_migrator;

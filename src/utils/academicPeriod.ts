@@ -1,5 +1,18 @@
 import type { Course, Section } from '../types';
-import type { CourseSemester } from '../types/course';
+import type { CourseSemester, CourseTerm } from '../types/course';
+
+export interface AcademicPeriodFilter {
+  academicYear: string;
+  semester: CourseSemester | '';
+}
+
+export function matchesAcademicPeriod(section: Section, filter: AcademicPeriodFilter): boolean {
+  return (!filter.academicYear || section.academicYear === Number(filter.academicYear))
+    && (!filter.semester || String(section.semester) === String(filter.semester));
+}
+
+export const formatAcademicPeriod = (period: Pick<Section, 'academicYear' | 'semester'> | CourseTerm) =>
+  `${formatSemester(period.semester)} / ${period.academicYear}`;
 
 export const semesterOptions: ReadonlyArray<{ value: CourseSemester; label: string }> = [
   { value: 1, label: 'ภาคเรียนที่ 1' },
@@ -21,10 +34,8 @@ export const normalizeAcademicYear = (year: number) => year > 0 && year < 2500 ?
 export const isFullAcademicYear = (year: unknown): year is number =>
   typeof year === 'number' && Number.isInteger(year) && year >= 2500 && year <= 9999;
 
-export function academicPeriodYears(courses: Course[], currentYear: number, planningYear?: number | null): number[] {
+export function academicPeriodYears(courses: Course[], currentYear: number): number[] {
   return [...new Set([
-    planningYear && planningYear > currentYear ? planningYear : 0,
-    currentYear + 1,
     currentYear,
     currentYear - 1,
     currentYear - 2,

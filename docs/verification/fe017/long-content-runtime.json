@@ -1,0 +1,10 @@
+{
+  "sectionActionMenuInViewport": true,
+  "teacherResultFits": true,
+  "longCourseSearchFits": true,
+  "longCourseRemainsInTable": true,
+  "tableScrollsSeparately": true,
+  "studentCodeComplete": true,
+  "studentEmailComplete": true,
+  "pageFits": true
+}

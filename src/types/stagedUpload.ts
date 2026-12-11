@@ -15,6 +15,9 @@ export interface StagedUploadRecord {
   sizeBytes: number;
   extension: string;
   lastUpdated: string;
+  /** Prototype exam clock when the bytes were admitted. Legacy records omit it. */
+  admittedAtMs?: number;
+  reopeningDeadlineMs?: number;
   progress: number;
   status: StagedUploadStatus;
   errorReason?: string;

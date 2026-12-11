@@ -1,0 +1,82 @@
+{
+  "account": {
+    "matched_column_names_and_nullability": true,
+    "columns": 6,
+    "checks": 4,
+    "foreign_keys": 0,
+    "unique_constraints": 2,
+    "additional_indexes": 0
+  },
+  "admin_profile": {
+    "matched_column_names_and_nullability": true,
+    "columns": 7,
+    "checks": 2,
+    "foreign_keys": 1,
+    "unique_constraints": 2,
+    "additional_indexes": 0
+  },
+  "audit_event": {
+    "matched_column_names_and_nullability": true,
+    "columns": 20,
+    "checks": 6,
+    "foreign_keys": 1,
+    "unique_constraints": 2,
+    "additional_indexes": 3
+  },
+  "bootstrap_installation": {
+    "matched_column_names_and_nullability": true,
+    "columns": 3,
+    "checks": 1,
+    "foreign_keys": 1,
+    "unique_constraints": 1,
+    "additional_indexes": 0
+  },
+  "department": {
+    "matched_column_names_and_nullability": true,
+    "columns": 6,
+    "checks": 1,
+    "foreign_keys": 1,
+    "unique_constraints": 2,
+    "additional_indexes": 0
+  },
+  "faculty": {
+    "matched_column_names_and_nullability": true,
+    "columns": 5,
+    "checks": 1,
+    "foreign_keys": 0,
+    "unique_constraints": 1,
+    "additional_indexes": 0
+  },
+  "floor": {
+    "matched_column_names_and_nullability": true,
+    "columns": 3,
+    "checks": 1,
+    "foreign_keys": 0,
+    "unique_constraints": 1,
+    "additional_indexes": 0
+  },
+  "major": {
+    "matched_column_names_and_nullability": true,
+    "columns": 6,
+    "checks": 1,
+    "foreign_keys": 1,
+    "unique_constraints": 1,
+    "additional_indexes": 0
+  },
+  "password_credential": {
+    "matched_column_names_and_nullability": true,
+    "columns": 3,
+    "checks": 1,
+    "foreign_keys": 1,
+    "unique_constraints": 0,
+    "additional_indexes": 0
+  },
+  "physical_room": {
+    "matched_column_names_and_nullability": true,
+    "columns": 4,
+    "checks": 1,
+    "foreign_keys": 1,
+    "unique_constraints": 1,
+    "additional_indexes": 0
+  }
+}

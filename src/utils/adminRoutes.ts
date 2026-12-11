@@ -8,10 +8,6 @@ export const adminRouteHashes: Record<string, string> = {
   COURSES: '#/admin/courses',
   A4: '#/admin/rooms',
   A5: '#/admin/rooms/devices',
-  A6: '#/admin/biometrics',
-  A7: '#/admin/biometrics/details',
-  A8: '#/admin/security',
-  A9: '#/admin/security/incidents',
   A10: '#/admin/audit-log',
   A11: '#/admin/audit-log/details',
   A12: '#/admin/profile',
@@ -36,7 +32,8 @@ export const isUserManagementRoute = (route: string): route is UserManagementRou
 
 export const getAdminRouteFromHash = (hash?: string): string => {
   const currentHash = hash ?? (typeof window !== 'undefined' ? window.location.hash : '');
-  return routeByHash[currentHash.toLowerCase()] || 'A1';
+  const key = currentHash.toLowerCase();
+  return Object.hasOwn(routeByHash, key) ? routeByHash[key] : 'A1';
 };
 
 export const getAdminHashForRoute = (route: string): string =>

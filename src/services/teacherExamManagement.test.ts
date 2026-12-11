@@ -125,3 +125,21 @@ test('canonical filters do not change the independent Draft search', () => {
   assert.deepEqual(filterExamDrafts(drafts, teacherCourses, '').map((draft) => draft.id), ['draft-a']);
   assert.deepEqual(filterExamDrafts(drafts, teacherCourses, 'กลางภาค').map((draft) => draft.id), ['draft-a']);
 });
+
+test('period filters use stable Section IDs for same-number offerings and omit unresolved legacy references', () => {
+  const current = { ...courses[0].sections[0], id: 'current', academicYear: 2569, semester: 1 as const };
+  const historical = { ...current, id: 'historical', academicYear: 2568, semester: 'summer' as const };
+  const catalog = [{ ...courses[0], sections: [current, historical] }];
+  const records = [
+    { ...sessions[0], sectionId: current.id },
+    { ...sessions[0], id: 'old', sectionId: historical.id },
+    { ...sessions[0], id: 'ambiguous' },
+    { ...sessions[0], id: 'missing', sectionId: 'missing' },
+  ];
+  assert.deepEqual(filterTeacherExamSessions(records, catalog, rooms, defaultTeacherExamFilters(), referenceNow,
+    { academicYear: '2568', semester: '' }).map(({ exam }) => exam.id), ['old']);
+  assert.deepEqual(filterTeacherExamSessions(records, catalog, rooms, defaultTeacherExamFilters(), referenceNow,
+    { academicYear: '', semester: 'summer' }).map(({ exam }) => exam.id), ['old']);
+  assert.deepEqual(filterTeacherExamSessions(records, catalog, rooms, defaultTeacherExamFilters(), referenceNow,
+    { academicYear: '', semester: '' }).map(({ exam }) => exam.id), ['exam-midterm', 'old']);
+});

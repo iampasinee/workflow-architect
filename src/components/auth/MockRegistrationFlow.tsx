@@ -242,7 +242,7 @@ export const MockRegistrationFlow: React.FC<MockRegistrationFlowProps> = ({ onBa
           const complete = visibleStep > number;
           return <li key={label} aria-current={active ? 'step' : undefined} className="min-w-0 text-center">
             <div className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold ${complete ? 'border-emerald-500 bg-emerald-500 text-white' : active ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-200 bg-white text-slate-400'}`}>{complete ? <Check className="h-4 w-4" /> : number}</div>
-            <p className={`mt-1 break-words text-[9px] leading-tight sm:text-xs ${active ? 'font-bold text-blue-700' : 'text-slate-500'}`}>{label}</p>
+            <p className={`mt-1 break-words text-caption leading-tight sm:text-xs ${active ? 'font-semibold text-blue-700' : 'text-slate-500'}`}>{label}</p>
           </li>;
         })}
       </ol>

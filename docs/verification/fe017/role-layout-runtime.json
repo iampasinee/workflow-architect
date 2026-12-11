@@ -1,0 +1,1665 @@
+[
+  {
+    "name": "landing",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "ระบบสแกนใบหน้าและติดตามการใช้ทรัพยากรคอมพิวเตอร์สำหรับการสอบในห้องปฏิบัติการ",
+        "size": "36px",
+        "weight": "700"
+      },
+      {
+        "text": "เงื่อนไขการเข้าใช้งาน",
+        "size": "12px",
+        "weight": "700"
+      },
+      {
+        "text": "จำลองบทบาทและเส้นทางการใช้งาน (Workflow Demo)",
+        "size": "14px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "login",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "เข้าสู่ระบบ SecureLab",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "เงื่อนไขการเข้าใช้งาน",
+        "size": "12px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "register-student",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "ลงทะเบียนใช้งาน SecureLab",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ข้อมูลนักศึกษา",
+        "size": "18px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "register-teacher",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "ลงทะเบียนใช้งาน SecureLab",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ข้อมูลอาจารย์",
+        "size": "18px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-dashboard",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "ความปลอดภัย & โครงสร้างพื้นฐานระบบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ความพร้อมของห้องแล็บ & สถานะฮาร์ดแวร์",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "การละเมิดกฎการสอบล่าสุด",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "ประวัติกิจกรรมในระบบ (Audit Stream)",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px",
+      "10px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-students",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลนักศึกษา",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "import-students",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      894,
+      894
+    ],
+    "headings": [
+      {
+        "text": "นำเข้านักศึกษาใหม่",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-teachers",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลอาจารย์",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-administrators",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลผู้ดูแลระบบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-academic",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการคณะ ภาควิชา สาขาวิชา และกลุ่มเรียน",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-rooms",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "ห้องสอบและเครื่องคอมพิวเตอร์",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "14px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-faces",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลใบหน้าชีวมิติ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-security",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "ความปลอดภัย & กฎการตรวจจับการทุจริต",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "พารามิเตอร์การตรวจจับอัตโนมัติ",
+        "size": "14px",
+        "weight": "700"
+      },
+      {
+        "text": "รายการเหตุการณ์การละเมิดระหว่างสอบ (A9)",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-audit",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "บันทึกการตรวจสอบระบบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-profile",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "ข้อมูลผู้ดูแลระบบ (Admin Profile)",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "Dr. Pravit Chaiyaporn",
+        "size": "18px",
+        "weight": "700"
+      },
+      {
+        "text": "เครื่องมือบำรุงรักษาระบบและการวินิจฉัย",
+        "size": "12px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "16px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-courses",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชาและตอนเรียน",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "import-course",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      894,
+      894
+    ],
+    "headings": [
+      {
+        "text": "นำเข้ารายวิชา",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "import-teaching",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      894,
+      894
+    ],
+    "headings": [
+      {
+        "text": "นำเข้าแผนการสอน",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-offerings",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชาและตอนเรียน",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-sections",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1194,
+      1194
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชาและตอนเรียน",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-section-wizard",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      670,
+      670
+    ],
+    "headings": [
+      {
+        "text": "เปิดตอนเรียนใหม่",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-dashboard",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1178,
+      1178
+    ],
+    "headings": [
+      {
+        "text": "ศูนย์ควบคุมการสอบสำหรับอาจารย์ผู้สอน",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ความพร้อมของอุปกรณ์ห้องสอบ: B4-01A (ชั้น 4)",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-courses",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1178,
+      1178
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชา & กลุ่มเรียน",
+        "size": "20px",
+        "weight": "700"
+      },
+      {
+        "text": "Data Structures and Algorithms",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "Operating Systems & Concurrency",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "Computer Architecture & Assembly",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-exams",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1178,
+      1178
+    ],
+    "headings": [
+      {
+        "text": "จัดการสอบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-exam-creation",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1178,
+      1178
+    ],
+    "headings": [
+      {
+        "text": "สร้างการสอบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ข้อมูลการสอบ",
+        "size": "18px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-monitoring",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1178,
+      1178
+    ],
+    "headings": [
+      {
+        "text": "ติดตามการสอบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "วันนี้มีการสอบ 0 รายการ",
+        "size": "20px",
+        "weight": "700"
+      },
+      {
+        "text": "ไม่มีการสอบในวันที่เลือก",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-files",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1178,
+      1178
+    ],
+    "headings": [
+      {
+        "text": "คลังจัดเก็บไฟล์คำตอบข้อสอบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "Data Structures and Algorithms",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "Operating Systems & Concurrency",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "Computer Architecture & Assembly",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-face",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "ตรวจสอบความถูกต้องของใบหน้าผู้เข้าสอบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "11px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-rules",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "CS301: Data Structures and Algorithms",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ระเบียบการสอบในห้องปฏิบัติการและข้อบังคับความสุจริต",
+        "size": "14px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "14px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-session",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "ข้อกำหนดและกติกาการส่งไฟล์ข้อสอบ",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "การสอบภาคปฏิบัติ CS301",
+        "size": "18px",
+        "weight": "700"
+      },
+      {
+        "text": "ไฟล์ที่เตรียมส่ง (0)",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-upload",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "ข้อกำหนดและกติกาการส่งไฟล์ข้อสอบ",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "การสอบภาคปฏิบัติ CS301",
+        "size": "18px",
+        "weight": "700"
+      },
+      {
+        "text": "ไฟล์ที่เตรียมส่ง (1)",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-final-dialog",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      510,
+      510
+    ],
+    "headings": [
+      {
+        "text": "ยืนยันการเสร็จสิ้นการสอบ",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-confirmation",
+    "width": 1440,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      1434,
+      1434
+    ],
+    "headings": [
+      {
+        "text": "ยืนยันการส่งไฟล์สำเร็จ (ST7)",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "landing",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ระบบสแกนใบหน้าและติดตามการใช้ทรัพยากรคอมพิวเตอร์สำหรับการสอบในห้องปฏิบัติการ",
+        "size": "30px",
+        "weight": "700"
+      },
+      {
+        "text": "เงื่อนไขการเข้าใช้งาน",
+        "size": "12px",
+        "weight": "700"
+      },
+      {
+        "text": "จำลองบทบาทและเส้นทางการใช้งาน (Workflow Demo)",
+        "size": "14px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "login",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "เข้าสู่ระบบ SecureLab",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "เงื่อนไขการเข้าใช้งาน",
+        "size": "12px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "register-student",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ลงทะเบียนใช้งาน SecureLab",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ข้อมูลนักศึกษา",
+        "size": "18px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "register-teacher",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ลงทะเบียนใช้งาน SecureLab",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ข้อมูลอาจารย์",
+        "size": "18px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-dashboard",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ความปลอดภัย & โครงสร้างพื้นฐานระบบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ความพร้อมของห้องแล็บ & สถานะฮาร์ดแวร์",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "การละเมิดกฎการสอบล่าสุด",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "ประวัติกิจกรรมในระบบ (Audit Stream)",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px",
+      "10px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-students",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลนักศึกษา",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "import-students",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      350,
+      350
+    ],
+    "headings": [
+      {
+        "text": "นำเข้านักศึกษาใหม่",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-teachers",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลอาจารย์",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-administrators",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลผู้ดูแลระบบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-academic",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการคณะ ภาควิชา สาขาวิชา และกลุ่มเรียน",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-rooms",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ห้องสอบและเครื่องคอมพิวเตอร์",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "14px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-faces",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการข้อมูลใบหน้าชีวมิติ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-security",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ความปลอดภัย & กฎการตรวจจับการทุจริต",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "พารามิเตอร์การตรวจจับอัตโนมัติ",
+        "size": "14px",
+        "weight": "700"
+      },
+      {
+        "text": "รายการเหตุการณ์การละเมิดระหว่างสอบ (A9)",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-audit",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "บันทึกการตรวจสอบระบบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-profile",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ข้อมูลผู้ดูแลระบบ (Admin Profile)",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "Dr. Pravit Chaiyaporn",
+        "size": "18px",
+        "weight": "700"
+      },
+      {
+        "text": "เครื่องมือบำรุงรักษาระบบและการวินิจฉัย",
+        "size": "12px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "16px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-courses",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชาและตอนเรียน",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "import-course",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      350,
+      350
+    ],
+    "headings": [
+      {
+        "text": "นำเข้ารายวิชา",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "import-teaching",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      350,
+      350
+    ],
+    "headings": [
+      {
+        "text": "นำเข้าแผนการสอน",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-offerings",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชาและตอนเรียน",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-sections",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชาและตอนเรียน",
+        "size": "20px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "admin-section-wizard",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      350,
+      350
+    ],
+    "headings": [
+      {
+        "text": "เปิดตอนเรียนใหม่",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-dashboard",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ศูนย์ควบคุมการสอบสำหรับอาจารย์ผู้สอน",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ความพร้อมของอุปกรณ์ห้องสอบ: B4-01A (ชั้น 4)",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-courses",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการรายวิชา & กลุ่มเรียน",
+        "size": "20px",
+        "weight": "700"
+      },
+      {
+        "text": "Data Structures and Algorithms",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "Operating Systems & Concurrency",
+        "size": "16px",
+        "weight": "600"
+      },
+      {
+        "text": "Computer Architecture & Assembly",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-exams",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "จัดการสอบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-exam-creation",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "สร้างการสอบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ข้อมูลการสอบ",
+        "size": "18px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "14px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-monitoring",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ติดตามการสอบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "วันนี้มีการสอบ 0 รายการ",
+        "size": "20px",
+        "weight": "700"
+      },
+      {
+        "text": "ไม่มีการสอบในวันที่เลือก",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "teacher-files",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "คลังจัดเก็บไฟล์คำตอบข้อสอบ",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "Data Structures and Algorithms",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "Operating Systems & Concurrency",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "Computer Architecture & Assembly",
+        "size": "16px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-face",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ตรวจสอบความถูกต้องของใบหน้าผู้เข้าสอบ",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "11px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-rules",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "CS301: Data Structures and Algorithms",
+        "size": "24px",
+        "weight": "700"
+      },
+      {
+        "text": "ระเบียบการสอบในห้องปฏิบัติการและข้อบังคับความสุจริต",
+        "size": "14px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "14px",
+      "16px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-session",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ข้อกำหนดและกติกาการส่งไฟล์ข้อสอบ",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "การสอบภาคปฏิบัติ CS301",
+        "size": "18px",
+        "weight": "700"
+      },
+      {
+        "text": "ไฟล์ที่เตรียมส่ง (0)",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-upload",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ข้อกำหนดและกติกาการส่งไฟล์ข้อสอบ",
+        "size": "16px",
+        "weight": "700"
+      },
+      {
+        "text": "การสอบภาคปฏิบัติ CS301",
+        "size": "18px",
+        "weight": "700"
+      },
+      {
+        "text": "ไฟล์ที่เตรียมส่ง (1)",
+        "size": "16px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "11px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-final-dialog",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      350,
+      350
+    ],
+    "headings": [
+      {
+        "text": "ยืนยันการเสร็จสิ้นการสอบ",
+        "size": "18px",
+        "weight": "600"
+      }
+    ],
+    "controls": [
+      "16px",
+      "12px"
+    ],
+    "pageFits": true
+  },
+  {
+    "name": "student-confirmation",
+    "width": 390,
+    "font": "Sarabun, \"Noto Sans Thai\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif",
+    "widths": [
+      384,
+      384
+    ],
+    "headings": [
+      {
+        "text": "ยืนยันการส่งไฟล์สำเร็จ (ST7)",
+        "size": "24px",
+        "weight": "700"
+      }
+    ],
+    "controls": [
+      "12px",
+      "16px",
+      "11px"
+    ],
+    "pageFits": true
+  }
+]

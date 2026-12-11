@@ -26,6 +26,7 @@ export const LoginLanding: React.FC = () => {
     setActiveAdminRoute,
     setActiveTeacherRoute,
     setCurrentTeacher,
+    startAuthenticatedTeacherSession,
     setCurrentAdmin,
     students,
     teachers,
@@ -73,14 +74,11 @@ export const LoginLanding: React.FC = () => {
       return;
     }
     if (account.role === 'teacher') {
-      const teacher = teachers.find((item) => item.id === account.subjectId);
-      if (!teacher || teacher.accountStatus !== 'active') {
+      const teacher = startAuthenticatedTeacherSession(account.id);
+      if (!teacher) {
         setLoginError('บัญชีอาจารย์ไม่พร้อมเข้าใช้งาน กรุณาติดต่อผู้ดูแลระบบ');
         return;
       }
-      setCurrentTeacher(teacher);
-      setActiveTeacherRoute('T1');
-      setRole('teacher');
       showToast('เข้าสู่ระบบ Mockup สำเร็จ', `ยินดีต้อนรับ ${teacher.fullName}`, 'success');
       return;
     }

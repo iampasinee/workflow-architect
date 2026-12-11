@@ -5,6 +5,7 @@ import {
   Eye,
   FileCode,
   FilePenLine,
+  Grid2X2,
   ListChecks,
   MapPin,
   Plus,
@@ -18,6 +19,9 @@ import { Modal } from '../common/Modal';
 import type { ExamSession } from '../../types';
 import { ExamCreationWizard } from './ExamCreationWizard';
 import { ExamDetailPage } from './ExamDetailPage';
+import { SeatAssignmentManager } from './SeatAssignmentManager';
+import { ExamAreaDialog } from './ExamAreaDialog';
+import { canManageExamArea } from '../../services/examArea';
 import {
   ExamDraftRecord,
   filterExamDrafts,
@@ -29,6 +33,9 @@ import { getAuthorizedMonitoringExams } from '../../services/teacherMonitoring';
 import { resolveAuthorizedExamDetail } from '../../services/teacherExamDetail';
 import { canEditExamSetup, examStatusLabels, getEffectiveExamStatus } from '../../services/examStatus';
 import { useExamClock } from '../../utils/useExamClock';
+import { academicPeriodYears, formatAcademicPeriod } from '../../utils/academicPeriod';
+import { useAcademicPeriodFilter } from '../../utils/useAcademicPeriodFilter';
+import { AcademicYearSelect, SemesterSelect } from '../common/AcademicPeriodFields';
 import {
   defaultTeacherExamFilters,
   filterTeacherExamSessions,
@@ -44,12 +51,15 @@ type ExamManagementView = 'exams' | 'drafts';
 
 export const CourseExamSessionManager: React.FC = () => {
   const now = useExamClock();
+  const period = useAcademicPeriodFilter();
   const { academicState, currentTeacher, examSessions, courses, rooms, students, teachers, showToast } = useApp();
   const [activeView, setActiveView] = useState<ExamManagementView>('exams');
   const [examFilters, setExamFilters] = useState<TeacherExamFilters>(defaultTeacherExamFilters);
   const [draftSearchTerm, setDraftSearchTerm] = useState('');
   const [wizardTarget, setWizardTarget] = useState<WizardTarget | null>(null);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+  const [showSeats, setShowSeats] = useState(false);
+  const [areaExamId, setAreaExamId] = useState<string | null>(null);
   const [draftToDelete, setDraftToDelete] = useState<ExamDraftRecord | null>(null);
   const [drafts, setDrafts] = useState<ExamDraftRecord[]>(() => (
     currentTeacher ? loadExamDrafts(currentTeacher.id) : []
@@ -73,7 +83,9 @@ export const CourseExamSessionManager: React.FC = () => {
   }
 
   const authorizedSessions = getAuthorizedMonitoringExams(examSessions, courses);
-  const filteredSessions = filterTeacherExamSessions(examSessions, courses, rooms, examFilters, now);
+  const areaExam = authorizedSessions.find(({ exam }) => exam.id === areaExamId)?.exam;
+  const areaRoom = rooms.find(({ id }) => id === areaExam?.roomId);
+  const filteredSessions = filterTeacherExamSessions(examSessions, courses, rooms, examFilters, now, period.filter);
   const hasExamFilters = Boolean(examFilters.search.trim()) || examFilters.status !== 'all' || examFilters.mode !== 'all';
   const updateExamFilters = (updates: Partial<TeacherExamFilters>) => setExamFilters((current) => ({ ...current, ...updates }));
 
@@ -99,6 +111,7 @@ export const CourseExamSessionManager: React.FC = () => {
 
   if (selectedExamId) {
     const detail = resolveAuthorizedExamDetail(selectedExamId, examSessions, courses, currentTeacher?.id);
+    if (detail && showSeats) return <SeatAssignmentManager examId={detail.exam.id} onBack={() => setShowSeats(false)} />;
     return detail ? <ExamDetailPage
       detail={detail}
       academicState={academicState}
@@ -107,6 +120,7 @@ export const CourseExamSessionManager: React.FC = () => {
       teachers={teachers}
       now={now}
       onBack={() => setSelectedExamId(null)}
+      onViewSeats={() => setShowSeats(true)}
       onEdit={(exam) => setWizardTarget({ editingExam: exam })}
     /> : <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center">
       <p className="font-semibold text-gray-800">ไม่พบการสอบที่คุณมีสิทธิ์ดู</p>
@@ -116,6 +130,7 @@ export const CourseExamSessionManager: React.FC = () => {
 
   return (
     <div className="space-y-5 text-left">
+      {areaExam && areaRoom && <ExamAreaDialog exam={areaExam} room={areaRoom} onClose={() => setAreaExamId(null)} />}
       <header className="flex flex-col gap-4 border-b border-gray-200 pb-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-bold text-blue-600">การเตรียมและกำหนดการสอบ</p>
@@ -156,6 +171,10 @@ export const CourseExamSessionManager: React.FC = () => {
       {activeView === 'exams' ? (
         <>
           <section className="rounded-2xl border border-gray-200 bg-white p-3 shadow-xs">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <AcademicYearSelect years={academicPeriodYears(courses, period.currentPeriod.academicYear)} value={period.filter.academicYear} onChange={period.setYear} allowAll />
+              <SemesterSelect value={period.filter.semester} onChange={period.setSemester} allowAll />
+            </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_160px_150px_auto]">
               <label className="relative min-w-0 sm:col-span-2 lg:col-span-1">
                 <span className="sr-only">ค้นหาการสอบ</span>
@@ -164,7 +183,7 @@ export const CourseExamSessionManager: React.FC = () => {
               </label>
               <label className="min-w-0">
                 <span className="sr-only">สถานะการสอบ</span>
-                <select value={examFilters.status} onChange={(event) => updateExamFilters({ status: event.target.value as TeacherExamFilters['status'] })} className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 focus:ring-2 focus:ring-blue-500">
+                <select aria-label="สถานะการสอบ" value={examFilters.status} onChange={(event) => updateExamFilters({ status: event.target.value as TeacherExamFilters['status'] })} className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 focus:ring-2 focus:ring-blue-500">
                   <option value="all">ทุกสถานะ</option>
                   <option value="upcoming">{examStatusLabels.upcoming}</option>
                   <option value="in_progress">กำลังสอบ</option>
@@ -173,7 +192,7 @@ export const CourseExamSessionManager: React.FC = () => {
               </label>
               <label className="min-w-0">
                 <span className="sr-only">รูปแบบการสอบ</span>
-                <select value={examFilters.mode} onChange={(event) => updateExamFilters({ mode: event.target.value as TeacherExamFilters['mode'] })} className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 focus:ring-2 focus:ring-blue-500">
+                <select aria-label="รูปแบบการสอบ" value={examFilters.mode} onChange={(event) => updateExamFilters({ mode: event.target.value as TeacherExamFilters['mode'] })} className="h-10 w-full rounded-xl border border-gray-200 bg-white px-3 text-xs text-gray-800 focus:ring-2 focus:ring-blue-500">
                   <option value="all">ทุกรูปแบบ</option>
                   <option value="online">ออนไลน์</option>
                   <option value="offline">ออฟไลน์</option>
@@ -181,7 +200,7 @@ export const CourseExamSessionManager: React.FC = () => {
               </label>
               <button type="button" onClick={() => setExamFilters(defaultTeacherExamFilters())} disabled={!hasExamFilters} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-blue-600 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:cursor-default disabled:text-gray-400 disabled:hover:bg-transparent sm:col-span-2 lg:col-span-1"><RotateCcw className="h-4 w-4" />ล้างตัวกรอง</button>
             </div>
-            {hasExamFilters && <p className="mt-2 text-[11px] text-gray-500" aria-live="polite">พบ {filteredSessions.length} จาก {authorizedSessions.length} รายการ</p>}
+            <p className="mt-2 text-[11px] text-gray-500" aria-live="polite">พบ {filteredSessions.length} จาก {authorizedSessions.length} รายการที่มีสิทธิ์ทุกภาคการศึกษา</p>
           </section>
 
           <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xs">
@@ -189,23 +208,22 @@ export const CourseExamSessionManager: React.FC = () => {
               <table className="w-full min-w-[860px] text-left text-xs">
                 <thead className="border-b border-gray-200 bg-gray-50 font-semibold text-gray-600"><tr><th className="px-5 py-3.5">การสอบ / รายวิชา</th><th className="px-4 py-3.5">วันเวลา</th><th className="px-4 py-3.5">ห้องสอบ</th><th className="px-4 py-3.5">รูปแบบ / ไฟล์</th><th className="px-4 py-3.5">สถานะ</th><th className="px-5 py-3.5 text-right">การดำเนินการ</th></tr></thead>
                 <tbody className="divide-y divide-gray-100">
-                  {filteredSessions.map(({ exam: session }) => {
-                    const course = courses.find((candidate) => candidate.id === session.courseId);
+                  {filteredSessions.map(({ exam: session, course, section }) => {
                     const room = rooms.find((candidate) => candidate.id === session.roomId);
                     const effectiveStatus = getEffectiveExamStatus(session, now);
                     const editable = canEditExamSetup(session, new Date());
                     return (
                       <tr key={session.id} className="hover:bg-gray-50/70">
-                        <td className="px-5 py-4"><p className="font-bold text-gray-900">{session.examName || `${course?.courseCode} การสอบ`}</p><p className="mt-1 text-[11px] text-gray-500">{course?.courseCode} — {course?.courseName} • Section {session.sectionNo}</p></td>
+                        <td className="px-5 py-4"><p className="font-bold text-gray-900">{session.examName || `${course.courseCode} การสอบ`}</p><p className="mt-1 text-[11px] text-gray-500">{course.courseCode} — {course.courseName} • Section {section.sectionNo}</p><p className="mt-1 text-[11px] font-semibold text-gray-600">{formatAcademicPeriod(section)}</p></td>
                         <td className="px-4 py-4"><p className="font-medium text-gray-800">{session.examDate}</p><p className="mt-1 font-mono text-[11px] text-gray-500">{session.startTime} - {session.endTime} ({session.durationMinutes} นาที)</p></td>
                         <td className="px-4 py-4"><p className="flex items-center gap-1 font-medium text-gray-800"><MapPin className="h-3.5 w-3.5 text-blue-500" />{room?.labName || '—'}</p><p className="mt-1 text-[11px] text-gray-500">ชั้น {room?.floor ?? '—'}</p></td>
                         <td className="px-4 py-4"><p className="flex items-center gap-1 font-semibold text-gray-700"><FileCode className="h-3.5 w-3.5 text-blue-600" />{session.format === 'online' ? 'ออนไลน์' : 'ออฟไลน์'}</p><p className="mt-1 text-[11px] text-gray-500">{session.fileRequirements.acceptedExtensions.join(', ')} • {session.fileRequirements.maxSizeMb} MB</p></td>
                         <td className="px-4 py-4">{statusBadge(effectiveStatus)}</td>
-                        <td className="px-5 py-4"><div className="flex items-center justify-end gap-1"><button type="button" onClick={() => setSelectedExamId(session.id)} className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-600 hover:bg-gray-100" aria-label={`ดูรายละเอียด ${session.examName || course?.courseCode}`}><Eye className="h-3.5 w-3.5" />ดู</button><button type="button" disabled={!editable} onClick={() => editable && setWizardTarget({ editingExam: session })} className="inline-flex min-h-8 items-center gap-1 rounded-lg p-2 text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-gray-300" aria-label={`แก้ไข ${session.examName || course?.courseCode}`} title={editable ? 'แก้ไขการสอบ' : 'ไม่สามารถแก้ไขข้อมูลหลักระหว่างหรือหลังการสอบ'}><Edit2 className="h-4 w-4" /></button></div></td>
+                        <td className="px-5 py-4"><div className="flex items-center justify-end gap-1"><button type="button" onClick={() => setSelectedExamId(session.id)} className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1 text-[11px] font-semibold text-gray-600 hover:bg-gray-100" aria-label={`ดูรายละเอียด ${session.examName || course?.courseCode}`}><Eye className="h-3.5 w-3.5" />ดู</button><button type="button" disabled={!editable} onClick={() => editable && setWizardTarget({ editingExam: session })} className="inline-flex min-h-8 items-center gap-1 rounded-lg p-2 text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-gray-300" aria-label={`แก้ไข ${session.examName || course?.courseCode}`} title={editable ? 'แก้ไขการสอบ' : 'ไม่สามารถแก้ไขข้อมูลหลักระหว่างหรือหลังการสอบ'}><Edit2 className="h-4 w-4" /></button>{canManageExamArea(session, now) && <button type="button" onClick={() => setAreaExamId(session.id)} className="inline-flex min-h-8 items-center gap-1 rounded-lg p-2 text-blue-600 hover:bg-blue-50" aria-label="จัดการพื้นที่จัดสอบในห้อง" title="จัดการพื้นที่จัดสอบในห้อง"><Grid2X2 className="h-4 w-4" /></button>}</div></td>
                       </tr>
                     );
                   })}
-                  {filteredSessions.length === 0 && <tr><td colSpan={6} className="px-6 py-14 text-center"><CalendarDays className="mx-auto h-9 w-9 text-gray-300" /><p className="mt-3 font-semibold text-gray-700">{hasExamFilters ? 'ไม่พบการสอบที่ตรงกับตัวกรอง' : 'ยังไม่มีการสอบ'}</p><p className="mt-1 text-[11px] text-gray-400">{hasExamFilters ? 'ลองเปลี่ยนคำค้นหา สถานะ หรือรูปแบบการสอบ' : 'สร้างการสอบใหม่เพื่อเริ่มจัดการรายการสอบ'}</p>{hasExamFilters && <button type="button" onClick={() => setExamFilters(defaultTeacherExamFilters())} className="mt-4 min-h-9 rounded-xl bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">ล้างตัวกรอง</button>}</td></tr>}
+                  {filteredSessions.length === 0 && <tr><td colSpan={6} className="px-6 py-14 text-center"><CalendarDays className="mx-auto h-9 w-9 text-gray-300" /><p className="mt-3 font-semibold text-gray-700">{authorizedSessions.length ? 'ไม่พบการสอบที่ตรงกับตัวกรอง' : 'ยังไม่มีการสอบ'}</p><p className="mt-1 text-xs text-gray-500">{authorizedSessions.length ? 'ลองเปลี่ยนปีการศึกษา ภาคการศึกษา หรือตัวกรองรายการ' : 'สร้างการสอบใหม่เพื่อเริ่มจัดการรายการสอบ'}</p></td></tr>}
                 </tbody>
               </table>
             </div>

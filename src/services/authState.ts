@@ -1,3 +1,4 @@
+import type { Teacher } from '../types';
 import type {
   FaceEnrollmentStatus,
   MockAuthResolution,
@@ -8,6 +9,26 @@ import type {
   UniversityAccountResolution,
 } from '../types/auth';
 import { inferAdmissionYearFromStudentId } from '../utils/academicYear';
+
+export function resolveTeacherAccount(
+  accountId: string | null,
+  accounts: MockAuthUser[],
+  teachers: Teacher[],
+) {
+  if (!accountId) return null;
+  const matches = accounts.filter((account) => account.id === accountId);
+  if (matches.length !== 1 || matches[0].role !== 'teacher') return null;
+  const account = matches[0];
+  const profiles = teachers.filter((teacher) => teacher.id === account.subjectId);
+  return profiles.length === 1 && profiles[0].accountStatus === 'active'
+    ? { account, teacher: profiles[0] }
+    : null;
+}
+
+export const getMockAccountStatus = (account?: MockAuthUser) => ({
+  registered: account?.registered === true,
+  faceEnrolled: account?.faceEnrollmentStatus === 'verified_mock',
+});
 
 export const mockAuthStorageKey = 'securelab_mock_auth_users_v1';
 /** Demo-only fallback for accounts registered before the password step existed. */

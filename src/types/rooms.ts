@@ -18,12 +18,13 @@ export interface ExamRoomRecord {
   status: DeviceReadiness;
   rows: number;
   columns: number;
+  unusedPositions?: RoomPosition[];
 }
-export interface RoomSeatRecord {
+export interface RoomPosition { row: number; column: number }
+export interface RoomPositionEdit extends RoomPosition { kind: 'seat' | 'unused' }
+export interface RoomSeatRecord extends RoomPosition {
   id: string;
   roomId: string;
-  row: number;
-  column: number;
   seatCode: string;
   /** Compatibility with existing exam seat assignments; never rename on resize. */
   examSeatNo: string;
@@ -52,7 +53,7 @@ export type RoomAction =
   | { type: 'floor'; id?: string; floorNumber: number; status: FloorRecord['status'] }
   | { type: 'physicalRoom'; id?: string; floorId: string; roomCode: string; status: PhysicalRoomRecord['status'] }
   | { type: 'room'; id?: string; floorId: string; physicalRoomId: string; status: DeviceReadiness }
-  | { type: 'layout'; roomId: string; rows: number; columns: number }
+  | { type: 'layout'; roomId: string; rows: number; columns: number; positions?: RoomPositionEdit[] }
   | { type: 'computer'; id?: string; computerCode: string; serialNumber: string; ipAddress: string; macAddress: string; seatId: string | null; floorId: string; roomId: string; status: DeviceReadiness }
   | { type: 'delete'; entity: 'floors' | 'physicalRooms' | 'rooms' | 'computers'; id: string };
 export interface RoomActionResult { success: boolean; error?: string; state?: RoomState }

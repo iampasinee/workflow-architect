@@ -176,12 +176,6 @@ export const TeacherDashboard: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setActiveTeacherRoute('T4')}
-              className="px-3 py-1.5 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
-            >
-              {isThai ? 'ดูผังที่นั่งสอบ (T4)' : 'View Seating Layout (T4)'}
-            </button>
-            <button
               onClick={() => setActiveTeacherRoute('T5')}
               className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
             >
@@ -321,10 +315,10 @@ export const TeacherDashboard: React.FC = () => {
             )}
           </span>
           <button
-            onClick={() => setActiveTeacherRoute('T4')}
+            onClick={() => setActiveTeacherRoute('T2')}
             className="text-xs font-semibold text-blue-700 hover:text-blue-800 underline ml-2 shrink-0 cursor-pointer"
           >
-            {isThai ? 'ปรับผังจัดสรรที่นั่งสอบ →' : 'Adjust Seating Allocation →'}
+            {isThai ? 'ไปหน้าจัดการสอบ →' : 'Go to Exam Management →'}
           </button>
         </div>
       </div>

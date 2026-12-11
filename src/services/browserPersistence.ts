@@ -74,6 +74,18 @@ export function readCollection<T>(storage: Pick<Storage, 'getItem'>, key: string
       linked('computers', 'seats', 'seatId', true);
       for (const room of recordList(value.rooms, key, ['id'])) {
         if (![room.rows, room.columns].every((n) => Number.isSafeInteger(n) && Number(n) >= 0)) invalid(key);
+        if (room.unusedPositions === undefined) continue;
+        if (!Array.isArray(room.unusedPositions)) return invalid(key + '.unusedPositions');
+        const occupied = new Set(recordList(value.seats, key, ['id'])
+          .filter((seat) => seat.roomId === room.id).map((seat) => `${seat.row}:${seat.column}`));
+        for (const position of room.unusedPositions) {
+          if (!isRecord(position) || !Number.isSafeInteger(position.row) || !Number.isSafeInteger(position.column) ||
+            Number(position.row) < 1 || Number(position.row) > Number(room.rows) ||
+            Number(position.column) < 1 || Number(position.column) > Number(room.columns)) invalid(key + '.unusedPositions');
+          const coordinate = `${position.row}:${position.column}`;
+          if (occupied.has(coordinate)) invalid(key + '.unusedPositions');
+          occupied.add(coordinate);
+        }
       }
     }
     if (academic && 'classGroups' in value) recordList(value.classGroups, key, ['id']);

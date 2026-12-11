@@ -1,0 +1,257 @@
+{
+  "origin": "http://127.0.0.1:43121",
+  "domain": [
+    {
+      "command": "npm.cmd run test:academic",
+      "exitCode": 0,
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:auth",
+      "exitCode": 0,
+      "tests": 23,
+      "pass": 23,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:courses",
+      "exitCode": 0,
+      "tests": 63,
+      "pass": 63,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:monitoring",
+      "exitCode": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-status",
+      "exitCode": 0,
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:demo-time",
+      "exitCode": 0,
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:student-demo",
+      "exitCode": 0,
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:file-preview",
+      "exitCode": 0,
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:archive-preview",
+      "exitCode": 0,
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:final-confirmation",
+      "exitCode": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:prepared-files",
+      "exitCode": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:student-navigation",
+      "exitCode": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-wizard",
+      "exitCode": 0,
+      "tests": 25,
+      "pass": 25,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-management",
+      "exitCode": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-detail",
+      "exitCode": 0,
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-roster",
+      "exitCode": 0,
+      "tests": 10,
+      "pass": 10,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:rooms",
+      "exitCode": 0,
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-commands",
+      "exitCode": 0,
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:audit",
+      "exitCode": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:persistence",
+      "exitCode": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "command": "npm.cmd run test:e2e -- --workers=4 --reporter=list,json --output <temp>/run-1-results",
+      "exitCode": 0,
+      "startTime": "2026-12-09T07:13:34.828Z",
+      "duration": 389242.188,
+      "expected": 113,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0,
+      "retries": 0,
+      "reporterErrors": 0,
+      "unexpectedTests": [],
+      "warnings": [
+        "NO_COLOR ignored because FORCE_COLOR set"
+      ],
+      "fingerprintBefore": {
+        "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+        "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+      },
+      "fingerprintAfter": {
+        "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+        "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+      }
+    },
+    {
+      "run": 2,
+      "command": "npm.cmd run test:e2e -- --workers=4 --reporter=list,json --output <temp>/run-2-results",
+      "exitCode": 0,
+      "startTime": "2026-12-09T07:20:06.537Z",
+      "duration": 360992.99700000003,
+      "expected": 113,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0,
+      "retries": 0,
+      "reporterErrors": 0,
+      "unexpectedTests": [],
+      "warnings": [
+        "NO_COLOR ignored because FORCE_COLOR set"
+      ],
+      "fingerprintBefore": {
+        "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+        "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+      },
+      "fingerprintAfter": {
+        "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+        "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+      }
+    }
+  ],
+  "validation": {
+    "lint": 0,
+    "check:persistence": 0,
+    "build": 0,
+    "git diff --check": 0
+  },
+  "npmAudit": {
+    "audit": 0,
+    "audit --omit=dev": 0
+  },
+  "supplemental": {
+    "supplement renumber": 0,
+    "supplement stale-area": 0,
+    "supplement roster-calendar": 0,
+    "supplement registration": 0
+  },
+  "finalFingerprints": {
+    "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+    "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+  }
+}

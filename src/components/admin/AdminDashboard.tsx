@@ -120,8 +120,7 @@ export const AdminDashboard: React.FC = () => {
         </div>
 
         <div
-          onClick={() => setActiveAdminRoute('A8')}
-          className="bg-white p-5 rounded-2xl border border-gray-200 hover:border-blue-500 hover:shadow-xs transition-all cursor-pointer"
+          className="bg-white p-5 rounded-2xl border border-gray-200"
         >
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold text-gray-500">
@@ -142,7 +141,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="flex items-center gap-2">
             <HardDrive className="w-5 h-5 text-gray-700" />
             <div>
-              <h2 className="text-base font-bold text-gray-900">
+              <h2 className="text-base font-semibold text-gray-900">
                 {isThai ? 'ความพร้อมของห้องแล็บ & สถานะฮาร์ดแวร์' : 'Laboratory Readiness & Hardware Status'}
               </h2>
               <p className="text-xs text-gray-500">
@@ -215,16 +214,10 @@ export const AdminDashboard: React.FC = () => {
         {/* Recent Violations */}
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
-            <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+            <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-red-600" />
               <span>{isThai ? 'การละเมิดกฎการสอบล่าสุด' : 'Recent Cheating Breaches'}</span>
             </h3>
-            <button
-              onClick={() => setActiveAdminRoute('A8')}
-              className="text-xs font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
-            >
-              {isThai ? 'ดูทั้งหมด' : 'View All'} &rarr;
-            </button>
           </div>
 
           <div className="space-y-3">
@@ -267,7 +260,7 @@ export const AdminDashboard: React.FC = () => {
         {/* Audit Log Activity Stream */}
         <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs">
           <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
-            <h3 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+            <h3 className="text-base font-semibold text-gray-900 flex items-center gap-2">
               <FileText className="w-4 h-4 text-gray-700" />
               <span>{isThai ? 'ประวัติกิจกรรมในระบบ (Audit Stream)' : 'Audit Activity Stream'}</span>
             </h3>

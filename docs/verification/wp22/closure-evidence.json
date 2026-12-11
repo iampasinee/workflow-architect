@@ -1,0 +1,263 @@
+{
+  "fingerprints": {
+    "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+    "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+  },
+  "backend": [
+    {
+      "run": 1,
+      "exit": 0,
+      "passed": 32,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "warningCount": 1,
+      "wallSeconds": 30.63,
+      "outageSeconds": 3.0,
+      "fingerprints": {
+        "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+        "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+      }
+    },
+    {
+      "run": 2,
+      "exit": 0,
+      "passed": 32,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "warningCount": 1,
+      "wallSeconds": 30.06,
+      "outageSeconds": 3.0,
+      "fingerprints": {
+        "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+        "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+      }
+    }
+  ],
+  "domain": [
+    {
+      "command": "npm.cmd run test:academic",
+      "exit": 0,
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:auth",
+      "exit": 0,
+      "tests": 23,
+      "pass": 23,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:courses",
+      "exit": 0,
+      "tests": 63,
+      "pass": 63,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:monitoring",
+      "exit": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-status",
+      "exit": 0,
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:demo-time",
+      "exit": 0,
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:student-demo",
+      "exit": 0,
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:file-preview",
+      "exit": 0,
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:archive-preview",
+      "exit": 0,
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:final-confirmation",
+      "exit": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:prepared-files",
+      "exit": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:student-navigation",
+      "exit": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-wizard",
+      "exit": 0,
+      "tests": 25,
+      "pass": 25,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-management",
+      "exit": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-detail",
+      "exit": 0,
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-roster",
+      "exit": 0,
+      "tests": 10,
+      "pass": 10,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:rooms",
+      "exit": 0,
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-commands",
+      "exit": 0,
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:audit",
+      "exit": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:persistence",
+      "exit": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0
+    }
+  ],
+  "frontend": {
+    "startTime": "2026-12-09T14:52:00.221Z",
+    "duration": 391811.515,
+    "expected": 113,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "frontendBackendStopped": {
+    "startTime": "2026-12-09T15:02:08.574Z",
+    "duration": 16815.47,
+    "expected": 8,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "frontendExit": {
+    "test:academic": 0,
+    "test:auth": 0,
+    "test:courses": 0,
+    "test:monitoring": 0,
+    "test:exam-status": 0,
+    "test:demo-time": 0,
+    "test:student-demo": 0,
+    "test:file-preview": 0,
+    "test:archive-preview": 0,
+    "test:final-confirmation": 0,
+    "test:prepared-files": 0,
+    "test:student-navigation": 0,
+    "test:exam-wizard": 0,
+    "test:exam-management": 0,
+    "test:exam-detail": 0,
+    "test:exam-roster": 0,
+    "test:rooms": 0,
+    "test:exam-commands": 0,
+    "test:audit": 0,
+    "test:persistence": 0,
+    "lint": 0,
+    "check:persistence": 0,
+    "build": 0,
+    "test:e2e": 0
+  },
+  "stopped": [
+    {
+      "service": "api",
+      "state": "exited",
+      "exit": 0
+    },
+    {
+      "service": "db",
+      "state": "exited",
+      "exit": 0
+    },
+    {
+      "service": "migrate",
+      "state": "exited",
+      "exit": 0
+    }
+  ],
+  "historicVolume": "securelab-wp21-dev-b886a28c_pgdata",
+  "historicVolumeMetadataUnchanged": true,
+  "unrelatedContainersUnchanged": true,
+  "approvedVolumePreserved": true
+}

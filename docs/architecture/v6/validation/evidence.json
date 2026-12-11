@@ -1,0 +1,221 @@
+{
+  "frontend_and_backend_fingerprints_before_after": {
+    "Frontend": "E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+    "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+  },
+  "domain": [
+    {
+      "command": "npm.cmd run test:academic",
+      "exit": 0,
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:auth",
+      "exit": 0,
+      "tests": 23,
+      "pass": 23,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:courses",
+      "exit": 0,
+      "tests": 63,
+      "pass": 63,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:monitoring",
+      "exit": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-status",
+      "exit": 0,
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:demo-time",
+      "exit": 0,
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:student-demo",
+      "exit": 0,
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:file-preview",
+      "exit": 0,
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:archive-preview",
+      "exit": 0,
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:final-confirmation",
+      "exit": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:prepared-files",
+      "exit": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:student-navigation",
+      "exit": 0,
+      "tests": 3,
+      "pass": 3,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-wizard",
+      "exit": 0,
+      "tests": 25,
+      "pass": 25,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-management",
+      "exit": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-detail",
+      "exit": 0,
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-roster",
+      "exit": 0,
+      "tests": 10,
+      "pass": 10,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:rooms",
+      "exit": 0,
+      "tests": 30,
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-commands",
+      "exit": 0,
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:audit",
+      "exit": 0,
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "command": "npm.cmd run test:persistence",
+      "exit": 0,
+      "tests": 13,
+      "pass": 13,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  ],
+  "validation": {
+    "npm.cmd run lint": 0,
+    "npm.cmd run check:persistence": 0,
+    "npm.cmd run build": 0,
+    "npm.cmd run test:e2e": 0
+  },
+  "e2e": {
+    "startTime": "2026-12-09T08:22:32.594Z",
+    "duration": 339193.433,
+    "expected": 113,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0,
+    "retries": 0,
+    "host": "127.0.0.1:43121"
+  },
+  "architecture": {
+    "validator": 0,
+    "consistency": 0,
+    "mermaid": 0
+  },
+  "rendered_svg": [
+    "04_DATABASE_ERD-1.svg",
+    "04_DATABASE_ERD-2.svg",
+    "04_DATABASE_ERD-3.svg",
+    "04_DATABASE_ERD-4.svg",
+    "04_DATABASE_ERD-5.svg",
+    "04_DATABASE_ERD-6.svg",
+    "04_DATABASE_ERD-7.svg",
+    "04_DATABASE_ERD-8.svg"
+  ],
+  "verification": "V6: 75 entities, 131 FK edges, 8 Mermaid blocks, 113 operations, 1378 local refs, 21 requirements, 20 scenarios, 15 schema assertions",
+  "git_diff_check": 0
+}

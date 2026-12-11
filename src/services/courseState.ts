@@ -1,5 +1,5 @@
 import { AcademicState } from '../types/academic';
-import { Course, ExamSession, SectionCohort, Student, Teacher } from '../types';
+import { Course, ExamSession, Section, SectionCohort, Student, Teacher } from '../types';
 import { CourseInput, CourseTerm, LocatedSection, SectionInput, SectionRosterInput } from '../types/course';
 import { academicSettings } from '../utils/academicYear';
 import { academicPeriodYears, isCourseSemester, isFullAcademicYear, normalizeAcademicYear as normalizeYear } from '../utils/academicPeriod';
@@ -40,6 +40,7 @@ export function changeCoursePlan(courses: Course[], courseId: string, term: Cour
   const course = courses.find((item) => item.id === courseId);
   if (!course) throw new Error('ไม่พบรายวิชา');
   if (!isFullAcademicYear(term.academicYear) || !isCourseSemester(term.semester)) throw new Error('ปีหรือภาคการศึกษาไม่ถูกต้อง');
+  if (action === 'add' && term.academicYear > academicSettings.currentAcademicYear) throw new Error('ปีการศึกษานี้ยังไม่เริ่ม');
   const offering = courseOfferingsForTerm([course], term)[0];
   if (action === 'add' && (offering || course.status !== 'active')) throw new Error('มีการเปิดสอนในภาคนี้แล้ว หรือรายวิชาปิดใช้งาน');
   if (action === 'remove' && (!offering?.planned || offering.sections.length)) throw new Error('ลบแผนได้เฉพาะภาคที่ยังไม่มีตอนเรียน');
@@ -186,13 +187,17 @@ export const validateSectionInput = (
   teachers: Teacher[],
   raw: SectionInput,
   id?: string,
-  planningYear?: number | null,
 ): string | undefined => {
   const course = courses.find((item) => item.id === raw.courseId);
   if (!course) return 'กรุณาเลือกรายวิชา';
   if ((!id || findSection(courses, id)?.course.id !== course.id) && course.status !== 'active') return 'รายวิชาที่ปิดใช้งานไม่สามารถเปิดตอนเรียนใหม่ได้';
   if (!isCourseSemester(raw.semester)) return 'กรุณาเลือกภาคการศึกษา';
-  if (!academicPeriodYears(courses, academicSettings.currentAcademicYear, planningYear).includes(raw.academicYear)) return 'ปีการศึกษาไม่ถูกต้อง';
+  const currentYear = academicSettings.currentAcademicYear;
+  const oldSection = id ? findSection(courses, id) : undefined;
+  const retainsPeriod = oldSection?.course.id === raw.courseId && isInCourseTerm(oldSection.section, raw);
+  if (!academicPeriodYears(courses, currentYear).includes(raw.academicYear) || (raw.academicYear > currentYear && !retainsPeriod)) {
+    return 'เปิดตอนเรียนได้เฉพาะปีการศึกษาที่เริ่มแล้ว';
+  }
   if (!Number.isSafeInteger(raw.sectionNumber) || raw.sectionNumber < 1) return 'หมายเลขตอนเรียนต้องเป็นจำนวนเต็มบวก';
   if (raw.status !== 'active' && raw.status !== 'inactive') return 'สถานะตอนเรียนไม่ถูกต้อง';
   if (courses.flatMap((item) => item.sections.map((section) => ({ course: item, section }))).some(({ course: candidateCourse, section }) =>
@@ -313,7 +318,9 @@ export const saveSection = (courses: Course[], raw: SectionInput, id: string | u
   });
 };
 
-export const studentMatchesCohort = (student: Student, cohort: SectionCohort) =>
+type RosterIdentity = Pick<Student, 'id' | 'majorId' | 'admissionYear' | 'classGroupId'>;
+
+export const studentMatchesCohort = (student: RosterIdentity, cohort: SectionCohort) =>
   student.majorId === cohort.majorId && student.admissionYear === cohort.admissionYear &&
   (!cohort.classGroupIds?.length || Boolean(student.classGroupId && cohort.classGroupIds.includes(student.classGroupId)));
 
@@ -324,10 +331,10 @@ export const normalizeSectionOverrides = (section?: Pick<Course['sections'][numb
   return { includedStudentIds, excludedStudentIds };
 };
 
-export const studentMatchesSectionBase = (student: Student, section?: Course['sections'][number]) =>
+export const studentMatchesSectionBase = (student: RosterIdentity, section?: Course['sections'][number]) =>
   Boolean(section?.cohorts?.some((cohort) => studentMatchesCohort(student, cohort)));
 
-export const studentMatchesSection = (student: Student, section?: Course['sections'][number]) => {
+export const studentMatchesSection = (student: RosterIdentity, section?: Course['sections'][number]) => {
   if (!section || sectionRosterStatus(section) === 'pending') return false;
   const { includedStudentIds, excludedStudentIds } = normalizeSectionOverrides(section);
   if (excludedStudentIds.includes(student.id)) return false;
@@ -375,14 +382,16 @@ export const enrollmentExamReferenceError = (exams: ExamSession[], courses: Cour
 export const teacherCanManageSection = (section: Course['sections'][number], teacherId: string) =>
   Boolean(teacherId && ((section.primaryTeacherId || section.teacherId) === teacherId || section.coTeacherIds?.includes(teacherId)));
 
+export const conflictingSectionMembership = (course: Course, section: Section, student: RosterIdentity) =>
+  sectionsInOffering(course, section).find((candidate) =>
+    sectionIdOf(course.id, candidate) !== sectionIdOf(course.id, section) && studentMatchesSection(student, candidate));
+
 export const findStudentEnrollmentInCourse = (
   courses: Course[], student: Student, courseId: string, targetSectionId: string, teacherId: string,
 ) => {
   const target = findSection(courses, targetSectionId);
   if (!target || target.course.id !== courseId || !teacherCanManageSection(target.section, teacherId)) return null;
-  const section = target.course.sections.find((candidate) => sectionIdOf(courseId, candidate) !== targetSectionId &&
-    candidate.academicYear === target.section.academicYear && String(candidate.semester) === String(target.section.semester) &&
-    studentMatchesSection(student, candidate));
+  const section = conflictingSectionMembership(target.course, target.section, student);
   return section ? {
     sectionId: sectionIdOf(courseId, section), sectionNo: section.sectionNo,
     manageable: teacherCanManageSection(section, teacherId),
@@ -430,31 +439,101 @@ export function configureSectionRoster(
   return updateSection(courses, sectionId, () => next);
 }
 
-export const addStudentToSection = (courses: Course[], students: Student[], studentId: string, sectionId: string, teacherId: string): SectionEnrollmentResult => {
+export function reviewSectionMembership(course: Course, section: Section, student: Student, requireActive = true) {
+  if (studentMatchesSection(student, section)) {
+    return { status: 'EXISTING_MEMBERSHIP', error: 'นักศึกษาอยู่ใน Section นี้แล้ว' } as const;
+  }
+  if (requireActive && student.accountStatus !== 'active') {
+    return { status: 'INELIGIBLE', error: 'นักศึกษาไม่ได้อยู่ในสถานะเปิดใช้งาน' } as const;
+  }
+  const conflict = conflictingSectionMembership(course, section, student);
+  if (conflict) {
+    return { status: 'SECTION_CONFLICT', conflict, error: `นักศึกษาอยู่ใน Section ${conflict.sectionNo} แล้ว กรุณาใช้การย้ายแทน` } as const;
+  }
+  return { status: 'ELIGIBLE', error: '' } as const;
+}
+
+export function requireTeacherRosterSection(courses: Course[], sectionId: string, teacherId: string) {
   const located = findSection(courses, sectionId);
-  const student = students.find((item) => item.id === studentId);
-  if (!located || !student) return { success: false, error: 'ไม่พบนักศึกษาหรือ Section ในระบบ' };
+  if (!located) throw new Error('ไม่พบ Section ในระบบ');
   const { course, section } = located;
-  if (!teacherCanManageSection(section, teacherId)) return { success: false, error: 'คุณไม่มีสิทธิ์จัดการ Section นี้' };
-  if (course.status !== 'active' || section.status === 'inactive') return { success: false, error: 'รายวิชาหรือ Section นี้ปิดใช้งาน' };
-  if (studentMatchesSection(student, section)) return { success: false, error: 'นักศึกษาอยู่ใน Section นี้แล้ว' };
-  const other = sectionsInOffering(course, section).find((candidate) =>
-    sectionIdOf(course.id, candidate) !== sectionId && studentMatchesSection(student, candidate));
-  if (other) return { success: false, error: `นักศึกษาอยู่ใน Section ${other.sectionNo} แล้ว กรุณาใช้การย้ายแทน` };
-  const updated = updateSection(courses, sectionId, (current) => {
-    const overrides = normalizeSectionOverrides(current);
-    return {
-      ...current,
+  if (!teacherCanManageSection(section, teacherId)) throw new Error('คุณไม่มีสิทธิ์จัดการ Section นี้');
+  if (course.status !== 'active' || section.status === 'inactive') throw new Error('รายวิชาหรือ Section นี้ปิดใช้งาน');
+  return located;
+}
+
+function applySectionMembershipAdditions(
+  courses: Course[], students: Student[], studentIds: string[], sectionId: string, teacherId: string, requireActive: boolean,
+): SectionEnrollmentResult {
+  try {
+    const { course, section } = requireTeacherRosterSection(courses, sectionId, teacherId);
+    if (!studentIds.length) throw new Error('กรุณาเลือกนักศึกษาอย่างน้อยหนึ่งคน');
+    const byId = new Map(students.map((student) => [student.id, student]));
+    const selected = new Set(studentIds);
+    const overrides = normalizeSectionOverrides(section);
+    const included = new Set(overrides.includedStudentIds);
+    for (const id of selected) {
+      const student = byId.get(id);
+      if (!student) throw new Error('ไม่พบนักศึกษาในระบบ');
+      const review = reviewSectionMembership(course, section, student, requireActive);
+      if (review.error) throw new Error(`${student.studentCode} · ${review.error}`);
+      if (studentMatchesSectionBase(student, section)) included.delete(id);
+      else included.add(id);
+    }
+    const next: Section = {
+      ...section,
       rosterStatus: 'configured',
-      includedStudentIds: studentMatchesSectionBase(student, current)
-        ? overrides.includedStudentIds.filter((id) => id !== studentId)
-        : [...overrides.includedStudentIds, studentId],
-      excludedStudentIds: overrides.excludedStudentIds.filter((id) => id !== studentId),
+      includedStudentIds: [...included],
+      excludedStudentIds: overrides.excludedStudentIds.filter((id) => !selected.has(id)),
       updatedAt: new Date().toISOString(),
     };
-  });
-  return { success: true, courses: updated, affectedSectionIds: [sectionId] };
-};
+    if (sectionRosterStatus(section) === 'pending') {
+      const conflict = students.find((student) => studentMatchesSection(student, next) && conflictingSectionMembership(course, section, student));
+      if (conflict) throw new Error(`นักศึกษา ${conflict.studentCode} อยู่ในตอนเรียนอื่นของรายวิชาและภาคเรียนนี้แล้ว`);
+    }
+    return { success: true, courses: updateSection(courses, sectionId, () => next), affectedSectionIds: [sectionId] };
+  } catch (cause) {
+    return { success: false, error: cause instanceof Error ? cause.message : 'เพิ่มนักศึกษาไม่สำเร็จ' };
+  }
+}
+
+export const addStudentsToSection = (
+  courses: Course[], students: Student[], studentIds: string[], sectionId: string, teacherId: string,
+) => applySectionMembershipAdditions(courses, students, studentIds, sectionId, teacherId, true);
+
+// Preserve the legacy single-record service contract. Both Teacher UI paths use the active-only batch command.
+export const addStudentToSection = (courses: Course[], students: Student[], studentId: string, sectionId: string, teacherId: string) =>
+  applySectionMembershipAdditions(courses, students, [studentId], sectionId, teacherId, false);
+
+function withoutSectionMember(section: Section, student: Student): Section {
+  const overrides = normalizeSectionOverrides(section);
+  return {
+    ...section,
+    includedStudentIds: overrides.includedStudentIds.filter((id) => id !== student.id),
+    excludedStudentIds: studentMatchesSectionBase(student, section)
+      ? [...overrides.excludedStudentIds, student.id] : overrides.excludedStudentIds,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function removeStudentFromSection(
+  courses: Course[], students: Student[], studentId: string, sectionId: string, teacherId: string,
+): SectionEnrollmentResult {
+  try {
+    const { section } = requireTeacherRosterSection(courses, sectionId, teacherId);
+    const student = students.find((item) => item.id === studentId);
+    if (!student || !studentMatchesSection(student, section)) {
+      return { success: false, error: 'นักศึกษาไม่ได้อยู่ในตอนเรียนนี้' };
+    }
+    return {
+      success: true,
+      courses: updateSection(courses, sectionId, (current) => withoutSectionMember(current, student)),
+      affectedSectionIds: [sectionId],
+    };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'นำออกจากตอนเรียนไม่สำเร็จ' };
+  }
+}
 
 export const moveStudentBetweenSections = (
   courses: Course[], students: Student[], studentId: string, fromSectionId: string, toSectionId: string, teacherId: string,
@@ -480,16 +559,7 @@ export const moveStudentBetweenSections = (
     return id !== fromSectionId && id !== toSectionId && studentMatchesSection(student, candidate);
   });
   if (another) return { success: false, error: `นักศึกษาอยู่ใน Section ${another.sectionNo} อีกแห่ง กรุณาตรวจสอบก่อนย้าย` };
-  let updated = updateSection(courses, fromSectionId, (current) => {
-    const overrides = normalizeSectionOverrides(current);
-    return {
-      ...current,
-      includedStudentIds: overrides.includedStudentIds.filter((id) => id !== studentId),
-      excludedStudentIds: studentMatchesSectionBase(student, current)
-        ? [...overrides.excludedStudentIds, studentId] : overrides.excludedStudentIds,
-      updatedAt: new Date().toISOString(),
-    };
-  });
+  let updated = updateSection(courses, fromSectionId, (current) => withoutSectionMember(current, student));
   updated = updateSection(updated, toSectionId, (current) => {
     const overrides = normalizeSectionOverrides(current);
     return {
@@ -508,8 +578,11 @@ export const moveStudentBetweenSections = (
 export const courseStudentCount = (students: Student[], cohorts: SectionCohort[]) =>
   students.filter((student) => student.accountStatus === 'active' && cohorts.some((cohort) => studentMatchesCohort(student, cohort))).length;
 
+export const sectionStudents = (students: Student[], section: Course['sections'][number]) =>
+  students.filter((student) => student.accountStatus === 'active' && studentMatchesSection(student, section));
+
 export const sectionStudentCount = (students: Student[], section: Course['sections'][number]) =>
-  students.filter((student) => student.accountStatus === 'active' && studentMatchesSection(student, section)).length;
+  sectionStudents(students, section).length;
 
 export const courseDeleteError = (course: Course, exams: ExamSession[]) =>
   course.sections.length || exams.some((exam) => exam.courseId === course.id)

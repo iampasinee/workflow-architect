@@ -2,12 +2,29 @@ import type { Course, ExamSession, Role, Student, Teacher } from '../types';
 import { teacherCanManageSection, studentMatchesExamSection } from './courseState';
 import { examSection } from './sectionIdentity';
 import { canAdjustExamTime, canReopenExamSubmissions } from './examStatus';
+import { findExamRoomConflict, type ExamRoomReservation } from './examWizard';
 
 export interface ExamCommandEnvironment {
   role: Role;
   teacher?: Teacher | null;
   courses: Course[];
   students: Student[];
+}
+
+export function planExamTimeAdjustment(
+  exam: ExamSession, reservations: ExamRoomReservation[], minutes: number, studentId?: string,
+) {
+  const updated: ExamSession = studentId ? {
+    ...exam,
+    individualAdjustedMinutes: {
+      ...exam.individualAdjustedMinutes,
+      [studentId]: (exam.individualAdjustedMinutes?.[studentId] || 0) + minutes,
+    },
+  } : { ...exam, adjustedMinutes: (exam.adjustedMinutes || 0) + minutes };
+  if (minutes > 0 && findExamRoomConflict(reservations, updated, exam.id)) {
+    return { error: 'พื้นที่สอบถูกจองในช่วงเวลาที่ขอเพิ่ม' };
+  }
+  return { updated };
 }
 
 export function examTimeCommandError(

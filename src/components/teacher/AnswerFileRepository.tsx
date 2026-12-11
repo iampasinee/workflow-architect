@@ -48,7 +48,7 @@ export const AnswerFileRepository: React.FC = () => {
   const selectedCourse = courses.find((c) => c.id === selectedExam?.courseId);
   const selectedRoom = rooms.find((r) => r.id === selectedExam?.roomId);
 
-  const examSubmissions = submissions.filter((s) => s.examId === selectedExamId);
+  const examSubmissions = selectedExam ? submissions.filter((s) => s.examId === selectedExam.id) : [];
 
   const handleDownloadSingle = (filename: string, studentName: string) => {
     showToast(
@@ -127,7 +127,8 @@ export const AnswerFileRepository: React.FC = () => {
             {examSessions.map((session) => {
               const course = courses.find((c) => c.id === session.courseId);
               const room = rooms.find((r) => r.id === session.roomId);
-              const subsCount = submissions.filter((s) => s.examId === session.id).length;
+              const fileCount = submissions.filter((s) => s.examId === session.id)
+                .reduce((count, submission) => count + (submission.files?.length ?? 0), 0);
               const status = getEffectiveExamStatus(session, now);
 
               return (
@@ -163,11 +164,11 @@ export const AnswerFileRepository: React.FC = () => {
                   </div>
 
                   <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs font-semibold text-gray-700">
-                    <span className="text-emerald-700 font-medium flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span className="text-gray-600 font-medium flex items-center gap-1.5">
+                      <FileArchive className="w-3.5 h-3.5" />
                       <span>
-                        {subsCount > 0 ? subsCount : 24}{' '}
-                        {isThai ? 'ไฟล์คำตอบที่ผ่านการตรวจสอบแล้ว' : 'Verified Answer Archives'}
+                        {fileCount}{' '}
+                        {isThai ? 'ไฟล์คำตอบที่บันทึกไว้' : 'Recorded answer files'}
                       </span>
                     </span>
                     <span className="text-blue-600 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
@@ -263,10 +264,20 @@ export const AnswerFileRepository: React.FC = () => {
                                   ) : (
                                     <FileCode className="w-3.5 h-3.5 text-emerald-500" />
                                   )}
-                                  <span>{fileName}</span>
+                                  <span>{file.questionNumber ? `ข้อ ${file.questionNumber} · ` : ''}{fileName}</span>
                                 </div>
                               );
                             })}
+                            {sub.questionCompliance && <details className="rounded-lg bg-slate-50 p-2 text-xs">
+                              <summary className="cursor-pointer font-semibold">{sub.questionCompliance.status === 'complete' ? 'ส่งครบตามเงื่อนไข' : 'ส่งแล้วแต่เงื่อนไขยังไม่ครบ'}</summary>
+                              {sub.questionCompliance.issues.map((issue) => <p key={issue}>{issue}</p>)}
+                              {sub.questionCompliance.questions.map(({ questionNumber, files, requirement, issues }) => <div key={questionNumber} className="mt-2 border-t pt-1">
+                                <p>ข้อ {questionNumber} · ส่ง {files} ไฟล์ · {issues.length ? issues.join(' · ') : 'ครบตามเงื่อนไขรายข้อ'}</p>
+                                <p className="font-mono">{requirement.allowedExtensions?.join(', ')}</p>
+                                {requirement.fileCount && <p>{fileCountLabels[requirement.fileCount.mode]} {requirement.fileCount.count} ไฟล์</p>}
+                                {requirement.requiredExtensionCounts?.map(({ extension, count }) => <p key={extension}>ต้องส่ง {extension} อย่างน้อย {count} ไฟล์</p>)}
+                              </div>)}
+                            </details>}
                           </div>
                         </td>
 
@@ -347,3 +358,4 @@ export const AnswerFileRepository: React.FC = () => {
     </div>
   );
 };
+import { fileCountLabels } from '../../services/questionSubmission';

@@ -22,14 +22,11 @@ import { StudentExamProgressStepper } from './components/student/StudentExamProg
 import { TeacherSidebar } from './components/teacher/TeacherSidebar';
 import { TeacherDashboard } from './components/teacher/TeacherDashboard';
 import { StudentGroupManager } from './components/teacher/StudentGroupManager';
-import { SeatAssignmentManager } from './components/teacher/SeatAssignmentManager';
 import { TeacherProfile } from './components/teacher/TeacherProfile';
 
 // Admin screens
 import { AdminSidebar } from './components/admin/AdminSidebar';
 import { AdminDashboard } from './components/admin/AdminDashboard';
-import { BiometricReferenceManager } from './components/admin/BiometricReferenceManager';
-import { CheatDetectionConfig } from './components/admin/CheatDetectionConfig';
 import { SystemAuditLog } from './components/admin/SystemAuditLog';
 import { AdminProfile } from './components/admin/AdminProfile';
 import {
@@ -74,6 +71,10 @@ const MainRouter: React.FC = () => {
     const syncRouteFromHash = () => {
       const routeFromHash = getAdminRouteFromHash();
       setActiveAdminRoute(routeFromHash);
+      const canonicalHash = getAdminHashForRoute(routeFromHash);
+      if (window.location.hash && window.location.hash !== canonicalHash) {
+        window.history.replaceState(window.history.state, '', canonicalHash);
+      }
     };
 
     syncRouteFromHash();
@@ -147,10 +148,9 @@ const MainRouter: React.FC = () => {
 
           <main className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 md:p-8">
             <div className="max-w-7xl mx-auto">
-              {activeTeacherRoute === 'T1' && <TeacherDashboard />}
+              {['T1', 'T4'].includes(activeTeacherRoute) && <TeacherDashboard />}
               {activeTeacherRoute === 'T2' && <CourseExamSessionManager />}
               {activeTeacherRoute === 'T3' && <StudentGroupManager />}
-              {activeTeacherRoute === 'T4' && <SeatAssignmentManager />}
               {(activeTeacherRoute === 'T5' || activeTeacherRoute === 'T6') && (
                 <LiveExamMonitoring />
               )}
@@ -188,12 +188,6 @@ const MainRouter: React.FC = () => {
               {activeAdminRoute === 'COURSES' && <CoursesAndSectionsPage />}
               {(activeAdminRoute === 'A4' || activeAdminRoute === 'A5') && (
                 <RoomComputerSetup />
-              )}
-              {(activeAdminRoute === 'A6' || activeAdminRoute === 'A7') && (
-                <BiometricReferenceManager />
-              )}
-              {(activeAdminRoute === 'A8' || activeAdminRoute === 'A9') && (
-                <CheatDetectionConfig />
               )}
               {(activeAdminRoute === 'A10' || activeAdminRoute === 'A11') && (
                 <SystemAuditLog />

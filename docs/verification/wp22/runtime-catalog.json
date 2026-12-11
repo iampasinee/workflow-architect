@@ -1,0 +1,134 @@
+{
+  "api": {
+    "live": {
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    "ready": {
+      "status": 200,
+      "body": {
+        "status": "ready"
+      }
+    }
+  },
+  "migrator": {
+    "database": "securelab_wp21_test",
+    "role": "securelab_migrator",
+    "serverVersion": "17.12 (Debian 17.12-1.pgdg12+1)",
+    "btreeGist": [
+      {
+        "version": "1.7",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.6",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.5",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.4",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.3",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.2",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      }
+    ],
+    "capabilities": {
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "database_create": false,
+      "schema_create": true
+    },
+    "tables": [
+      [
+        "securelab",
+        "alembic_version"
+      ]
+    ],
+    "revision": "0001_foundation"
+  },
+  "runtime": {
+    "database": "securelab_wp21_test",
+    "role": "securelab_runtime",
+    "serverVersion": "17.12 (Debian 17.12-1.pgdg12+1)",
+    "btreeGist": [
+      {
+        "version": "1.7",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.6",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.5",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.4",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.3",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      },
+      {
+        "version": "1.2",
+        "superuser": true,
+        "trusted": true,
+        "installed": false
+      }
+    ],
+    "capabilities": {
+      "rolsuper": false,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolreplication": false,
+      "rolbypassrls": false,
+      "database_create": false,
+      "schema_create": false
+    },
+    "tables": [
+      [
+        "securelab",
+        "alembic_version"
+      ]
+    ],
+    "revision": null
+  }
+}

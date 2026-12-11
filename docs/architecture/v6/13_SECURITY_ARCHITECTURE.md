@@ -1,0 +1,23 @@
+# Security Architecture · Initial และ Target
+
+| Boundary | Required control | Residual and verification |
+| --- | --- | --- |
+| Bootstrap and credentials | Least-privilege CLI, separate role, non-echo, Argon2id credential, rate limits and no secret logs | Approve operator/delivery/recovery/runbook D04–05. Assure session revocation races and credential rotation |
+| Browser/Session | Same origin, strict CORS, no prod dev tools, Secure HttpOnly cookie, origin check, CSRF, bounded session age, token digest | JavaScript compromise remains threat; sanitize untrusted HTML and use CSP and restricted privileges. Transport-only after cutoff has scoped authorization |
+| DB role boundary | Distinct migrator/runtime and limited audit append; no extra schema/grant to runtime; credentials rotated out-of-band | Audit integrity against ordinary app writers, no claim of WORM or tamper resistance vs superuser |
+| Object authorization | Revalidate principal and relationships on every read/write, including stream/queued export after role change | Test cross-role and wrong-object reads; no metadata leakage |
+| Resource validation | Bounded data import (CSV/XLSX/text PDF only as supported, preview and max rows/bytes), typed identifiers and version gates | Reject parser failure or partial success; sandbox-compliant read only use; no macros or executable content |
+| File and timing safety | Private immutable version, verifying byte length/type/digest, no active rendering and no execution; authoritative clock, attempt scope and server-held cutoff evidence | SHA-256 verifies equality to committed bytes, not source machine or malware status. Rotate keys and keep proof separately |
+| Unavailable integrations | No mock verification for real users. UI scope shows “ยังไม่เปิดใช้งาน”. Scoped guard denies policies requiring a deferred verifier | OIDC, Face, Agent and Local authority prerequisites in phase gates. Teachers still manage policy supported by real backend |
+| Isolation | Origin/DB roles/storage partition between demo, test and clean/production; refuse environment mismatch | Test reset/non-prod guard, inspect seed inventories, preserving earlier development database |
+| Audit/privacy | Typed redacted events, stable actor/target IDs, correlation; classed retention policies and holds; PII export access logged | Approval needed for actual retention durations, legal hold privileges, backups and disposal. Risk of broad data access mitigated by explicit capability scope |
+
+No Code Judge. Non-execution is absolute in import preview, staged/accepted exam files, Teacher downloads and retention/GC. Treat source, binaries, archives, SVG and unknown formats as untrusted data. Provide metadata-only when safe preview cannot be guaranteed.
+
+## V6.1 Audit integrity under ADR-12
+
+V4.1 approves BP11 retained evidence and holds. ADR-12 remains PROPOSED; historical file architecture describes an optional externally anchored hash chain and WORM as distinct assurance levels. V6.1 includes a hash chain in the design from WP23 as a proposed mechanism, retaining prior evidence requirements.
+
+Audit appends use restricted INSERT/EXECUTE boundary and a transactional advisory lock per deployment ledger. Allocate chain_seq by reading and adding one under the lock, never by a gap-producing independent sequence. SHA-256 event_digest over domain separator, canonical_version, canonical bytes of stable actor and target, server time, correlation, reason/result, sanitized evidence, all optional context (explicit null) and previous_digest. Genesis is a fixed domain-separated 32-byte digest. Later changes in canonical serialization require new version with continuity to prior digest. A rollback does not advance the chain. Enforce unique sequence and digest, immutable event row incl. context, no runtime UPDATE/DELETE/TRUNCATE. Only migrator owns schema. Denials log through a separate bounded durable append path and cannot be misrepresented as committed success.
+
+Audit verification detects broken order, suspicious reordering and digest mismatches; a fully privileged actor can rewrite an unanchored chain or truncate its tail. Before claiming external tamper evidence, decide on independently controlled signed periodic checkpoints, protected verification key, off-database retention, restore checks, and access roles. Report unanchored, mismatch and verified-against-checkpoint separately. Under BP11 retain held records and anchors, verify restored head before letting producers write, and require owner-approved archive/segment checkpoint and purge policy before disposing of historical segments. No claim of WORM, tamper proof or verified runtime.

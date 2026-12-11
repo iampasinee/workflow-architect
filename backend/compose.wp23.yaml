@@ -1,0 +1,14 @@
+# Overlay for the approved WP23 app and test projects.
+x-wp23-env: &wp23-env
+  SECURELAB_ENVIRONMENT: ${WP23_PROFILE:?set approved WP23 profile}
+services:
+  db:
+    environment:
+      POSTGRES_DB: ${WP23_DATABASE:?set approved WP23 database}
+      SECURELAB_DB_TARGET: ${WP23_PROFILE:?set approved WP23 profile}
+  migrate:
+    image: securelab-wp23-foundation:24bc91e7
+    environment: *wp23-env
+  api:
+    image: securelab-wp23-foundation:24bc91e7
+    environment: *wp23-env

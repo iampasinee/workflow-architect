@@ -1,24 +1,10 @@
-import { useSyncExternalStore } from 'react';
+import { resolveAcademicCalendar, useAcademicPeriod } from './academicCalendar';
 
-export const initialAcademicYear = 2569;
-let currentAcademicYear = initialAcademicYear;
-const listeners = new Set<() => void>();
-
-// Academic years are a system setting, never the workstation's calendar year.
+export const initialAcademicYear = 2569; // Historical demo data anchor.
 export const academicSettings = {
-  get currentAcademicYear() { return currentAcademicYear; },
-  set currentAcademicYear(value: number) {
-    if (!Number.isSafeInteger(value) || value < 2500) throw new Error('ปีการศึกษาไม่ถูกต้อง');
-    if (value === currentAcademicYear) return;
-    currentAcademicYear = value;
-    listeners.forEach((listener) => listener());
-  },
+  get currentAcademicYear() { return resolveAcademicCalendar().academicYear; },
 };
-
-export const useAcademicYear = () => useSyncExternalStore(
-  (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-  () => academicSettings.currentAcademicYear,
-);
+export const useAcademicYear = () => useAcademicPeriod().academicYear;
 
 export interface YearLevelCalculationResult {
   admissionYear: number;

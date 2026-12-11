@@ -7,6 +7,7 @@ interface RowAction {
   icon: React.ElementType;
   run: () => void;
   destructive?: boolean;
+  disabled?: boolean;
 }
 
 interface RowActionMenuProps {
@@ -113,11 +114,11 @@ export function RowActionMenu({ label, open, onOpenChange, actions }: RowActionM
         items[next]?.focus();
       }}
     >
-      {actions.map(({ label: actionLabel, icon: Icon, run, destructive }) => <React.Fragment key={actionLabel}>
+      {actions.map(({ label: actionLabel, icon: Icon, run, destructive, disabled }) => <React.Fragment key={actionLabel}>
         {destructive && <div role="separator" className="my-1 border-t border-slate-100" />}
-        <button type="button" role="menuitem" tabIndex={-1}
-          onClick={() => { dismiss(true); run(); }}
-          className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left outline-none ${destructive ? 'text-red-700 hover:bg-red-50 focus:bg-red-50' : 'text-slate-700 hover:bg-blue-50 focus:bg-blue-50'}`}
+        <button type="button" role="menuitem" tabIndex={-1} aria-disabled={disabled || undefined}
+          onClick={() => { if (!disabled) { dismiss(true); run(); } }}
+          className={`flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-45 ${destructive ? 'text-red-700 hover:bg-red-50 focus:bg-red-50' : 'text-slate-700 hover:bg-blue-50 focus:bg-blue-50'}`}
         ><Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{actionLabel}</button>
       </React.Fragment>)}
     </div>, document.body)}

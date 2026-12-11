@@ -2,7 +2,8 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   LayoutDashboard,
-  BookOpen, Grid3X3,
+  BookOpen,
+  UserRound,
   ClipboardList,
   Activity,
   FolderArchive,
@@ -30,10 +31,9 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   const activeViolationsCount = violations.filter((v) => !v.acknowledged).length;
 
   const menuItems = [
-    { id: 'T1', label: 'แดชบอร์ด', icon: LayoutDashboard, routes: ['T1'] },
+    { id: 'T1', label: 'แดชบอร์ด', icon: LayoutDashboard, routes: ['T1', 'T4'] },
     { id: 'T3', label: 'จัดการรายวิชา & กลุ่มเรียน', icon: BookOpen, routes: ['T3'] },
     { id: 'T2', label: 'จัดการสอบ', icon: ClipboardList, routes: ['T2'] },
-    { id: 'T4', label: 'ผังที่นั่งและการย้ายเครื่อง', icon: Grid3X3, routes: ['T4'] },
     {
       id: 'T5',
       label: 'ติดตามการสอบ',
@@ -42,6 +42,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
       badge: activeViolationsCount > 0 ? activeViolationsCount : undefined,
     },
     { id: 'T7', label: 'คลังไฟล์คำตอบ', icon: FolderArchive, routes: ['T7', 'T8'] },
+    { id: 'T9', label: 'ข้อมูลอาจารย์ผู้สอน', icon: UserRound, routes: ['T9'] },
   ];
 
   const navigate = (route: string) => {

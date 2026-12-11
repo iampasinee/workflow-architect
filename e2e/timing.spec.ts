@@ -50,3 +50,32 @@ test('Teacher individual extension changes only A and records scope and target a
   await page.reload();
   expect((await readStored<ExamSession[]>(page, 'securelab_exams')).find((record) => record.id === exam.id)).toEqual(exam);
 });
+
+test('ADR-16 rejects room and individual extensions into another Teacher reservation', async ({ page }, info) => {
+  const fixture = await installFixture(page);
+  await page.clock.install({ time: new Date('2030-01-01T10:00:00') });
+  const exam = { ...fixture.exams[0], examName: 'ADR16_CURRENT', examDate: '2030-01-01', startTime: '09:00', endTime: '12:00' };
+  const next = { ...exam, id: 'adr16-other', courseId: 'fixture-course-unique', sectionId: 'fixture-unique-section',
+    examName: 'ADR16_OTHER', startTime: '12:00', endTime: '14:00' };
+  await page.goto('/');
+  await page.evaluate((exams) => localStorage.setItem('securelab_exams', JSON.stringify(exams)), [exam, next]);
+  await page.reload();
+  await page.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
+  await page.getByRole('navigation', { name: 'เมนูอาจารย์ผู้สอน' }).getByRole('button', { name: 'ติดตามการสอบ', exact: true }).click();
+  await expect(page.getByText('ADR16_OTHER')).toHaveCount(0);
+  await page.locator('article').filter({ hasText: 'ADR16_CURRENT' }).getByRole('button', { name: 'ดูรายละเอียด' }).click();
+  const before = await readStored(page, 'securelab_exams');
+  const events = await readStored(page, 'securelab_audit_log');
+  const dialog = page.getByRole('dialog', { name: 'ปรับระยะเวลาการทำและส่งข้อสอบ' });
+  await page.getByRole('button', { name: '+5 นาที (ทั้งห้อง)', exact: true }).click();
+  await dialog.getByRole('button', { name: 'บันทึกการปรับเวลา' }).click();
+  await expect(page.getByText('พื้นที่สอบถูกจองในช่วงเวลาที่ขอเพิ่ม', { exact: true })).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'เฉพาะรายบุคคล' }).click();
+  await dialog.getByRole('combobox').selectOption('std_0001');
+  await dialog.getByRole('button', { name: 'บันทึกการปรับเวลา' }).click();
+  await expect(dialog).toBeVisible();
+  expect(await readStored(page, 'securelab_exams')).toEqual(before);
+  expect(await readStored(page, 'securelab_audit_log')).toEqual(events);
+  await page.screenshot({ path: info.outputPath('adr16-conflict.png') });
+});

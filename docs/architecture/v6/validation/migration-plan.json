@@ -1,0 +1,1559 @@
+[
+  {
+    "table": "account",
+    "createWP": 23,
+    "order": 0,
+    "fks": []
+  },
+  {
+    "table": "faculty",
+    "createWP": 23,
+    "order": 1,
+    "fks": []
+  },
+  {
+    "table": "floor",
+    "createWP": 23,
+    "order": 2,
+    "fks": []
+  },
+  {
+    "table": "admin_profile",
+    "createWP": 23,
+    "order": 3,
+    "fks": [
+      {
+        "source": [
+          "account_id",
+          "account_role"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id",
+          "role"
+        ],
+        "phase": 23
+      }
+    ]
+  },
+  {
+    "table": "audit_event",
+    "createWP": 23,
+    "order": 4,
+    "fks": [
+      {
+        "source": [
+          "actor_account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 23
+      },
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 30
+      },
+      {
+        "source": [
+          "attempt_id"
+        ],
+        "target": "exam_attempt",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "admission_id"
+        ],
+        "target": "submission_admission",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "bootstrap_installation",
+    "createWP": 23,
+    "order": 5,
+    "fks": [
+      {
+        "source": [
+          "admin_account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 23
+      }
+    ]
+  },
+  {
+    "table": "department",
+    "createWP": 23,
+    "order": 6,
+    "fks": [
+      {
+        "source": [
+          "faculty_id"
+        ],
+        "target": "faculty",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 23
+      }
+    ]
+  },
+  {
+    "table": "password_credential",
+    "createWP": 23,
+    "order": 7,
+    "fks": [
+      {
+        "source": [
+          "account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 23
+      }
+    ]
+  },
+  {
+    "table": "physical_room",
+    "createWP": 23,
+    "order": 8,
+    "fks": [
+      {
+        "source": [
+          "floor_id"
+        ],
+        "target": "floor",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 23
+      }
+    ]
+  },
+  {
+    "table": "major",
+    "createWP": 23,
+    "order": 9,
+    "fks": [
+      {
+        "source": [
+          "department_id"
+        ],
+        "target": "department",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 23
+      }
+    ]
+  },
+  {
+    "table": "account_activation",
+    "createWP": 24,
+    "order": 10,
+    "fks": [
+      {
+        "source": [
+          "account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 24
+      },
+      {
+        "source": [
+          "issued_by"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 24
+      }
+    ]
+  },
+  {
+    "table": "account_session",
+    "createWP": 24,
+    "order": 11,
+    "fks": [
+      {
+        "source": [
+          "account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 24
+      }
+    ]
+  },
+  {
+    "table": "auth_rate_bucket",
+    "createWP": 24,
+    "order": 12,
+    "fks": []
+  },
+  {
+    "table": "idempotency_record",
+    "createWP": 24,
+    "order": 13,
+    "fks": []
+  },
+  {
+    "table": "password_recovery",
+    "createWP": 24,
+    "order": 14,
+    "fks": [
+      {
+        "source": [
+          "account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 24
+      },
+      {
+        "source": [
+          "issued_by"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 24
+      }
+    ]
+  },
+  {
+    "table": "class_group_counter",
+    "createWP": 25,
+    "order": 15,
+    "fks": [
+      {
+        "source": [
+          "major_id"
+        ],
+        "target": "major",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 25
+      }
+    ]
+  },
+  {
+    "table": "class_group",
+    "createWP": 25,
+    "order": 16,
+    "fks": [
+      {
+        "source": [
+          "major_id",
+          "admission_year"
+        ],
+        "target": "class_group_counter",
+        "targetKey": [
+          "major_id",
+          "admission_year"
+        ],
+        "phase": 25
+      }
+    ]
+  },
+  {
+    "table": "import_batch",
+    "createWP": 26,
+    "order": 17,
+    "fks": [
+      {
+        "source": [
+          "actor_account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 26
+      }
+    ]
+  },
+  {
+    "table": "student_profile",
+    "createWP": 26,
+    "order": 18,
+    "fks": [
+      {
+        "source": [
+          "account_id",
+          "account_role"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id",
+          "role"
+        ],
+        "phase": 26
+      },
+      {
+        "source": [
+          "major_id"
+        ],
+        "target": "major",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 26
+      },
+      {
+        "source": [
+          "class_group_id",
+          "major_id",
+          "admission_year"
+        ],
+        "target": "class_group",
+        "targetKey": [
+          "id",
+          "major_id",
+          "admission_year"
+        ],
+        "phase": 26
+      }
+    ]
+  },
+  {
+    "table": "teacher_profile",
+    "createWP": 26,
+    "order": 19,
+    "fks": [
+      {
+        "source": [
+          "account_id",
+          "account_role"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id",
+          "role"
+        ],
+        "phase": 26
+      },
+      {
+        "source": [
+          "faculty_id"
+        ],
+        "target": "faculty",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 26
+      },
+      {
+        "source": [
+          "department_id",
+          "faculty_id"
+        ],
+        "target": "department",
+        "targetKey": [
+          "id",
+          "faculty_id"
+        ],
+        "phase": 26
+      }
+    ]
+  },
+  {
+    "table": "course",
+    "createWP": 27,
+    "order": 20,
+    "fks": [
+      {
+        "source": [
+          "faculty_id"
+        ],
+        "target": "faculty",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 27
+      },
+      {
+        "source": [
+          "department_id",
+          "faculty_id"
+        ],
+        "target": "department",
+        "targetKey": [
+          "id",
+          "faculty_id"
+        ],
+        "phase": 27
+      }
+    ]
+  },
+  {
+    "table": "course_period",
+    "createWP": 27,
+    "order": 21,
+    "fks": [
+      {
+        "source": [
+          "course_id"
+        ],
+        "target": "course",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 27
+      }
+    ]
+  },
+  {
+    "table": "section",
+    "createWP": 27,
+    "order": 22,
+    "fks": [
+      {
+        "source": [
+          "period_id"
+        ],
+        "target": "course_period",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 27
+      }
+    ]
+  },
+  {
+    "table": "section_cohort",
+    "createWP": 28,
+    "order": 23,
+    "fks": [
+      {
+        "source": [
+          "section_id"
+        ],
+        "target": "section",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 28
+      },
+      {
+        "source": [
+          "major_id"
+        ],
+        "target": "major",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 28
+      }
+    ]
+  },
+  {
+    "table": "section_roster_exception",
+    "createWP": 28,
+    "order": 24,
+    "fks": [
+      {
+        "source": [
+          "section_id"
+        ],
+        "target": "section",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 28
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 28
+      }
+    ]
+  },
+  {
+    "table": "section_teacher",
+    "createWP": 28,
+    "order": 25,
+    "fks": [
+      {
+        "source": [
+          "section_id"
+        ],
+        "target": "section",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 28
+      },
+      {
+        "source": [
+          "teacher_id"
+        ],
+        "target": "teacher_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 28
+      }
+    ]
+  },
+  {
+    "table": "section_cohort_group",
+    "createWP": 28,
+    "order": 26,
+    "fks": [
+      {
+        "source": [
+          "cohort_id",
+          "major_id",
+          "admission_year"
+        ],
+        "target": "section_cohort",
+        "targetKey": [
+          "id",
+          "major_id",
+          "admission_year"
+        ],
+        "phase": 28
+      },
+      {
+        "source": [
+          "class_group_id",
+          "major_id",
+          "admission_year"
+        ],
+        "target": "class_group",
+        "targetKey": [
+          "id",
+          "major_id",
+          "admission_year"
+        ],
+        "phase": 28
+      }
+    ]
+  },
+  {
+    "table": "exam_room",
+    "createWP": 29,
+    "order": 27,
+    "fks": [
+      {
+        "source": [
+          "physical_room_id"
+        ],
+        "target": "physical_room",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 29
+      }
+    ]
+  },
+  {
+    "table": "room_unused_position",
+    "createWP": 29,
+    "order": 28,
+    "fks": [
+      {
+        "source": [
+          "exam_room_id"
+        ],
+        "target": "exam_room",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 29
+      }
+    ]
+  },
+  {
+    "table": "seat",
+    "createWP": 29,
+    "order": 29,
+    "fks": [
+      {
+        "source": [
+          "exam_room_id"
+        ],
+        "target": "exam_room",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 29
+      }
+    ]
+  },
+  {
+    "table": "computer_device",
+    "createWP": 29,
+    "order": 30,
+    "fks": [
+      {
+        "source": [
+          "seat_id"
+        ],
+        "target": "seat",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 29
+      }
+    ]
+  },
+  {
+    "table": "exam_node",
+    "createWP": 30,
+    "order": 31,
+    "fks": []
+  },
+  {
+    "table": "exam",
+    "createWP": 30,
+    "order": 32,
+    "fks": [
+      {
+        "source": [
+          "section_id"
+        ],
+        "target": "section",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 30
+      },
+      {
+        "source": [
+          "exam_room_id"
+        ],
+        "target": "exam_room",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 30
+      },
+      {
+        "source": [
+          "authority_node_id"
+        ],
+        "target": "exam_node",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 30
+      }
+    ]
+  },
+  {
+    "table": "exam_draft",
+    "createWP": 30,
+    "order": 33,
+    "fks": [
+      {
+        "source": [
+          "teacher_id"
+        ],
+        "target": "teacher_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 30
+      },
+      {
+        "source": [
+          "editing_exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 30
+      }
+    ]
+  },
+  {
+    "table": "exam_policy_version",
+    "createWP": 30,
+    "order": 34,
+    "fks": [
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 30
+      }
+    ]
+  },
+  {
+    "table": "resource_reservation",
+    "createWP": 30,
+    "order": 35,
+    "fks": [
+      {
+        "source": [
+          "exam_id",
+          "exam_room_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 30
+      }
+    ]
+  },
+  {
+    "table": "room_reservation",
+    "createWP": 30,
+    "order": 36,
+    "fks": [
+      {
+        "source": [
+          "exam_id",
+          "exam_room_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 30
+      }
+    ]
+  },
+  {
+    "table": "exam_imported_student",
+    "createWP": 31,
+    "order": 37,
+    "fks": [
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      }
+    ]
+  },
+  {
+    "table": "exam_roster_snapshot",
+    "createWP": 31,
+    "order": 38,
+    "fks": [
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      }
+    ]
+  },
+  {
+    "table": "seat_assignment",
+    "createWP": 31,
+    "order": 39,
+    "fks": [
+      {
+        "source": [
+          "exam_id",
+          "exam_room_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "seat_id",
+          "exam_room_id"
+        ],
+        "target": "seat",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      }
+    ]
+  },
+  {
+    "table": "seat_movement",
+    "createWP": 31,
+    "order": 40,
+    "fks": [
+      {
+        "source": [
+          "exam_id",
+          "exam_room_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "from_seat_id",
+          "exam_room_id"
+        ],
+        "target": "seat",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "to_seat_id",
+          "exam_room_id"
+        ],
+        "target": "seat",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "actor_account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      }
+    ]
+  },
+  {
+    "table": "exam_roster_member",
+    "createWP": 31,
+    "order": 41,
+    "fks": [
+      {
+        "source": [
+          "snapshot_id"
+        ],
+        "target": "exam_roster_snapshot",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 31
+      }
+    ]
+  },
+  {
+    "table": "exam_attempt",
+    "createWP": 32,
+    "order": 42,
+    "fks": [
+      {
+        "source": [
+          "snapshot_id",
+          "exam_id"
+        ],
+        "target": "exam_roster_snapshot",
+        "targetKey": [
+          "id",
+          "exam_id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "snapshot_id",
+          "student_id"
+        ],
+        "target": "exam_roster_member",
+        "targetKey": [
+          "snapshot_id",
+          "student_id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "policy_version_id",
+          "exam_id"
+        ],
+        "target": "exam_policy_version",
+        "targetKey": [
+          "id",
+          "exam_id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "student_id",
+          "account_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id",
+          "account_id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "exam_id",
+          "exam_room_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id",
+          "exam_room_id"
+        ],
+        "phase": 32
+      }
+    ]
+  },
+  {
+    "table": "reopening_grant",
+    "createWP": 32,
+    "order": 43,
+    "fks": [
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "actor_account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 32
+      }
+    ]
+  },
+  {
+    "table": "timing_adjustment_event",
+    "createWP": 32,
+    "order": 44,
+    "fks": [
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "actor_account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 32
+      }
+    ]
+  },
+  {
+    "table": "attempt_session",
+    "createWP": 32,
+    "order": 45,
+    "fks": [
+      {
+        "source": [
+          "attempt_id",
+          "account_id"
+        ],
+        "target": "exam_attempt",
+        "targetKey": [
+          "id",
+          "account_id"
+        ],
+        "phase": 32
+      },
+      {
+        "source": [
+          "account_session_id",
+          "account_id"
+        ],
+        "target": "account_session",
+        "targetKey": [
+          "id",
+          "account_id"
+        ],
+        "phase": 32
+      }
+    ]
+  },
+  {
+    "table": "durable_job",
+    "createWP": 33,
+    "order": 46,
+    "fks": []
+  },
+  {
+    "table": "staged_upload",
+    "createWP": 33,
+    "order": 47,
+    "fks": [
+      {
+        "source": [
+          "attempt_id"
+        ],
+        "target": "exam_attempt",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 33
+      }
+    ]
+  },
+  {
+    "table": "stored_file",
+    "createWP": 33,
+    "order": 48,
+    "fks": [
+      {
+        "source": [
+          "upload_id"
+        ],
+        "target": "staged_upload",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 33
+      }
+    ]
+  },
+  {
+    "table": "submission",
+    "createWP": 34,
+    "order": 49,
+    "fks": [
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "student_id"
+        ],
+        "target": "student_profile",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "upload_completion_policy",
+    "createWP": 34,
+    "order": 50,
+    "fks": [
+      {
+        "source": [
+          "exam_policy_version_id"
+        ],
+        "target": "exam_policy_version",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "submission_admission",
+    "createWP": 34,
+    "order": 51,
+    "fks": [
+      {
+        "source": [
+          "attempt_id",
+          "exam_id"
+        ],
+        "target": "exam_attempt",
+        "targetKey": [
+          "id",
+          "exam_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "attempt_session_id",
+          "attempt_id"
+        ],
+        "target": "attempt_session",
+        "targetKey": [
+          "id",
+          "attempt_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "node_id"
+        ],
+        "target": "exam_node",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "exam_policy_version_id",
+          "exam_id"
+        ],
+        "target": "exam_policy_version",
+        "targetKey": [
+          "id",
+          "exam_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "upload_policy_id",
+          "exam_policy_version_id"
+        ],
+        "target": "upload_completion_policy",
+        "targetKey": [
+          "id",
+          "exam_policy_version_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "grant_id",
+          "exam_id"
+        ],
+        "target": "reopening_grant",
+        "targetKey": [
+          "id",
+          "exam_id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "file_commitment",
+    "createWP": 34,
+    "order": 52,
+    "fks": [
+      {
+        "source": [
+          "admission_id",
+          "attempt_id"
+        ],
+        "target": "submission_admission",
+        "targetKey": [
+          "id",
+          "attempt_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "upload_id",
+          "attempt_id"
+        ],
+        "target": "staged_upload",
+        "targetKey": [
+          "id",
+          "attempt_id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "submission_revision",
+    "createWP": 34,
+    "order": 53,
+    "fks": [
+      {
+        "source": [
+          "submission_id",
+          "exam_id",
+          "student_id"
+        ],
+        "target": "submission",
+        "targetKey": [
+          "id",
+          "exam_id",
+          "student_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "attempt_id",
+          "exam_id",
+          "student_id"
+        ],
+        "target": "exam_attempt",
+        "targetKey": [
+          "id",
+          "exam_id",
+          "student_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "admission_id",
+          "attempt_id"
+        ],
+        "target": "submission_admission",
+        "targetKey": [
+          "id",
+          "attempt_id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "accepted_receipt",
+    "createWP": 34,
+    "order": 54,
+    "fks": [
+      {
+        "source": [
+          "revision_id",
+          "admission_id"
+        ],
+        "target": "submission_revision",
+        "targetKey": [
+          "id",
+          "admission_id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "durable_upload_receipt",
+    "createWP": 34,
+    "order": 55,
+    "fks": [
+      {
+        "source": [
+          "admission_id",
+          "upload_id",
+          "generation"
+        ],
+        "target": "file_commitment",
+        "targetKey": [
+          "admission_id",
+          "upload_id",
+          "generation"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "stored_file_id",
+          "upload_id",
+          "generation"
+        ],
+        "target": "stored_file",
+        "targetKey": [
+          "id",
+          "upload_id",
+          "generation"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "finalized_manifest_entry",
+    "createWP": 34,
+    "order": 56,
+    "fks": [
+      {
+        "source": [
+          "revision_id",
+          "admission_id",
+          "attempt_id"
+        ],
+        "target": "submission_revision",
+        "targetKey": [
+          "id",
+          "admission_id",
+          "attempt_id"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "admission_id",
+          "upload_id",
+          "generation"
+        ],
+        "target": "file_commitment",
+        "targetKey": [
+          "admission_id",
+          "upload_id",
+          "generation"
+        ],
+        "phase": 34
+      },
+      {
+        "source": [
+          "stored_file_id",
+          "upload_id",
+          "generation"
+        ],
+        "target": "stored_file",
+        "targetKey": [
+          "id",
+          "upload_id",
+          "generation"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "upload_part",
+    "createWP": 34,
+    "order": 57,
+    "fks": [
+      {
+        "source": [
+          "admission_id",
+          "upload_id"
+        ],
+        "target": "file_commitment",
+        "targetKey": [
+          "admission_id",
+          "upload_id"
+        ],
+        "phase": 34
+      }
+    ]
+  },
+  {
+    "table": "export_job",
+    "createWP": 35,
+    "order": 58,
+    "fks": [
+      {
+        "source": [
+          "actor_account_id"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 35
+      },
+      {
+        "source": [
+          "exam_id"
+        ],
+        "target": "exam",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 35
+      }
+    ]
+  },
+  {
+    "table": "investigation_hold",
+    "createWP": 35,
+    "order": 59,
+    "fks": [
+      {
+        "source": [
+          "authorized_by"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 35
+      }
+    ]
+  },
+  {
+    "table": "retention_policy_version",
+    "createWP": 35,
+    "order": 60,
+    "fks": [
+      {
+        "source": [
+          "approved_by"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 35
+      }
+    ]
+  },
+  {
+    "table": "retention_action",
+    "createWP": 35,
+    "order": 61,
+    "fks": [
+      {
+        "source": [
+          "policy_version_id"
+        ],
+        "target": "retention_policy_version",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 35
+      },
+      {
+        "source": [
+          "authorized_by"
+        ],
+        "target": "account",
+        "targetKey": [
+          "id"
+        ],
+        "phase": 35
+      }
+    ]
+  }
+]

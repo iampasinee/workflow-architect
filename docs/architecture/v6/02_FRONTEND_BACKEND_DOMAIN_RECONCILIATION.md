@@ -1,0 +1,26 @@
+# FE-02.6 → V6 Domain Reconciliation
+
+| Domain | หลักฐาน implementation ที่ตรวจ | Reconciliation และเส้นทางผู้ใช้ |
+| --- | --- | --- |
+| Role navigation | App.tsx, adminRoutes.ts, TeacherSidebar, AdminSidebar, TeacherProfile | เก็บเมนู FE-02.6, หลบ hash เดิมด้วย dashboard, profile จาก /me/profile, account context ฝั่ง server. Student role ยังแยก |
+| Authentication | authState.ts, MockRegistrationFlow.tsx, LoginLanding.tsx, AppContext.startAuthenticatedTeacherSession | ใช้ role-domain และ normalized identity เดิม. ตัด persona จาก real mode. Map Master เดิม semantic เท่านั้น ไม่ migrate credential. Adult staff/admin provisioned server |
+| Student/Teacher/Admin | studentMaster.ts, StudentManagement, UserRoleManager, academicState.teacherAcademicFields | รักษา Master IDs, affiliation, operational status และ independent activation. Admin มี provisioning capability แยก. Teacher Profile สรุป Course/Section/Exam ที่ assigned |
+| Academic | academicState, academicYear, academicCalendar, FacultiesAndGroupsPage | Faculty→Department→Major, Admission Year พ.ศ., Class Group scoped counter. Derive year level จาก Bangkok period; historical inactive affiliations ยังอ่านได้ |
+| Catalog / assignments | courseState, teachingAssignment, teachingImport, CoursesAndSectionsPage | Catalog มี Faculty required และ Department optional. Explicit plan และ Section-derived offering. One primary + multiple unique co-teachers. Batch catalog CSV และ teaching CSV/XLSX transactional |
+| Section roster | sectionRosterImport, rosterImport, StudentGroupManager, SectionRosterDialog | Effective base + include − exclude, whole/narrow cohort, pending vs configured. Admin import สร้าง Master เฉพาะ explicit validated context. Teacher membership CSV student_id และ exam matches-only คนละ operation |
+| Room / Computer | fixedRoomCatalog, roomState, RoomComputerSetup | เก็บ floor/room/seat/device IDs, unclassified gap, aisle/unused และ uniqueness ของ device. ค่าตั้งต้น FE 5×8 เป็น demo. เริ่ม catalog proposed unconfigured, ready count 0 |
+| Wizard / draft / scheduling | ExamCreationWizard, CourseExamSessionManager, examWizard, examArea, examLayout, teacherExamDetail | ทุก Exam ใช้ Section ID. Name type + suffix. Draft private + optimistic revision. สร้างจองทั้งห้องและ allocate atomically. ปรับพื้นที่ภายหลังโดย review พร้อม conflict/capacity |
+| Roster / Seats | AppContext, SeatAssignmentManager, ExamActivityReport | Upcoming whole ใช้ live; explicit order ไม่เพิ่มเอง. Freeze ก่อน mutation ที่กระทบ historical membership. ตรวจ machine readiness ตาม room/area. ย้ายในรอบพร้อม reason และ movement event อายุข้อมูลแยกจาก violation |
+| Timing | examTiming, examStatus, examCommand, LiveExamMonitoring | Server clock และ deadlines จากฐานจริง. BP06/06A, ADR-16/BP09, room/individual zones. Historical grace 10 วินาทีเฉพาะ prototype |
+| Entry / Attempt | StudentAccessCheck, ExamInfoRules, ExamSessionView | Eligibility, stable attempt และตรวจ session exclusive. หน้าใบหน้าเป็น not_enabled ใน real mode. Seat ที่แสดงเป็น assigned location ไม่ใช่ device proof |
+| Policy / Files | questionSubmission, QuestionSubmissionFields, PreparedFileRow, FilePreviewModal, stagedUploadStorage | Global + per-question, file ID/gen/sequence, preview safe, replacement explicit. policy version lock. Server validation และ private file storage replacement |
+| Repository / Audit | AnswerFileRepository, auditState, SystemAuditLog, AdminDashboard | แทน simulation download ด้วย stream authorized. สรุป audit redacted ตาม provenance. Agent violation capability unavailable, honest monitoring |
+| Persistence | browserPersistence, demoTime, stagedUploadStorage, sectionIdentity, AppContext | Journal/version migrations, recovery ของ local data ยังเป็น regression reference. Real mode ใช้ backend TX, server idempotency และ scoped responses; preference/draft local ตาม policy |
+
+หลักฐานที่ใช้เทียบ [Domain Inventory](../../../SECURELAB_DOMAIN_MODEL_INVENTORY.md) · [Backend Readiness](../../../SECURELAB_BACKEND_READINESS_REPORT.md) · [Server Enforcement](../../../SECURELAB_SERVER_ENFORCEMENT_REQUIREMENTS.md) · [FE-01 Progress](../../../SECURELAB_FE01_PROGRESS.md) · [FE-02 Progress](../../../SECURELAB_FE02_PROGRESS.md) · [FE-02.6](../../../SECURELAB_FE02_6_MENU_SIMPLIFICATION_AND_TEACHER_PROFILE_REPORT.md).
+
+## การเปลี่ยนแบบหลัก
+
+Course/FK และ teaching plan ตาม FE-01.5. Automatic Bangkok calendar และ atomic teaching batch ตาม FE-01.6. Room position/roster exceptions ตาม FE-01.8. File policy version และ multiple same-extension ตาม FE-02.1. Canonical Section + participant subset/area preview ตาม FE-02.2. Cross-role dedicated transactions ตาม FE-02.3.1. Current-period display/fallback และ assignment-based summary ตาม FE-02.4/02.6. Teacher import และ Admin filters ตาม FE-02.5.x. การถอดหน้า Admin ไม่ทำให้ archive audit, future violations, rules หรือ biometric obligation หายจากแบบอนาคต.
+
+[FE-01.5 impact](../../../SECURELAB_FE01_5_BACKEND_ARCHITECTURE_IMPACT.md) · [FE-01.6 impact](../../../SECURELAB_FE01_6_BACKEND_ARCHITECTURE_IMPACT.md) · [FE-01.8 impact](../../../SECURELAB_FE01_8_BACKEND_ARCHITECTURE_IMPACT.md) · [FE-02.1 impact](../../../SECURELAB_FE02_1_BACKEND_ARCHITECTURE_IMPACT.md) · [FE-02.2 impact](../../../SECURELAB_FE02_2_BACKEND_ARCHITECTURE_IMPACT.md) · [FE-02.5 impact](../../../SECURELAB_FE02_5_BACKEND_ARCHITECTURE_IMPACT.md).

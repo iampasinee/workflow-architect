@@ -1,0 +1,54 @@
+import { chromium, expect } from '@playwright/test';
+import { installFixture, readStored } from '../../../e2e/fixtures';
+import type { ExamSession, SeatAssignment } from '../../../src/types';
+import type { RoomState } from '../../../src/types/rooms';
+
+async function verify() {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ baseURL: 'http://localhost:3000', viewport: { width: 1440, height: 960 }, timezoneId: 'Asia/Bangkok' });
+    const teacher = await context.newPage();
+    const fixture = await installFixture(teacher);
+    await teacher.goto('/');
+    const exam = { ...fixture.exams[0], examName: 'FE023_STALE_AREA', id: 'fe023-area-fixture', examDate: '2031-01-01', status: 'upcoming' };
+    await teacher.evaluate((exam) => {
+      localStorage.setItem('securelab_exams', JSON.stringify([exam]));
+      const key = 'securelab_seat_assignments';
+      const seats = JSON.parse(localStorage.getItem(key)!) as SeatAssignment[];
+      localStorage.setItem(key, JSON.stringify(seats.filter(({ examId }) => examId === 'exam_0001').map((seat) => ({ ...seat, examId: exam.id }))));
+    }, exam);
+    await teacher.reload();
+    await teacher.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
+    await teacher.getByRole('navigation', { name: 'เมนูอาจารย์ผู้สอน' }).getByRole('button', { name: 'จัดการสอบ', exact: true }).click();
+    await teacher.getByRole('row').filter({ hasText: 'FE023_STALE_AREA' }).getByRole('button', { name: 'จัดการพื้นที่จัดสอบในห้อง' }).click();
+    const review = teacher.getByRole('dialog', { name: 'จัดการพื้นที่จัดสอบในห้อง' });
+    await review.getByLabel('จำนวนแถว').fill('4');
+    await review.getByLabel('เหตุผลที่เปลี่ยนพื้นที่ *').fill('ทดสอบพื้นที่จากแท็บอาจารย์');
+    const save = review.getByRole('button', { name: 'ยืนยันบันทึกพื้นที่' });
+    await expect(save).toBeEnabled();
+    const before = await readStored<ExamSession[]>(teacher, 'securelab_exams');
+    const seats = await readStored<SeatAssignment[]>(teacher, 'securelab_seat_assignments');
+    const state = await readStored<RoomState>(teacher, 'securelab_room_state');
+    const assigned = seats.find(({ examId, studentId }) => examId === exam.id && studentId === 'std_0001')!;
+    const seat = state.seats.find(({ roomId, examSeatNo }) => roomId === exam.roomId && examSeatNo === assigned.seatNo)!;
+    const device = state.computers.find(({ seatId }) => seatId === seat.id)!;
+    const admin = await context.newPage();
+    await admin.goto('/');
+    await admin.getByRole('button', { name: /ผู้ดูแลระบบส่วนกลาง/ }).click();
+    await admin.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' }).getByRole('button', { name: 'ห้องสอบและเครื่องคอมพิวเตอร์' }).click();
+    await admin.getByRole('row').filter({ hasText: 'B4-01A' }).getByRole('button', { name: 'จัดการห้องสอบ' }).click();
+    await admin.getByRole('button', { name: new RegExp('^' + seat.seatCode + ' ' + device.computerCode) }).click();
+    await admin.getByRole('dialog').getByLabel('สถานะ', { exact: true }).selectOption('maintenance');
+    await admin.getByRole('dialog').getByRole('button', { name: 'บันทึก', exact: true }).click();
+    expect((await readStored<RoomState>(admin, 'securelab_room_state')).computers.find(({ id }) => id === device.id)?.status).toBe('maintenance');
+    await teacher.bringToFront();
+    await save.click();
+    await expect(teacher.getByText('ยังยืนยันการบันทึกไม่ได้', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(review).toBeVisible();
+    expect(await readStored(teacher, 'securelab_exams')).toEqual(before);
+    expect(await readStored(teacher, 'securelab_seat_assignments')).toEqual(seats);
+    await teacher.screenshot({ path: 'docs/verification/fe023/stale-area-after-admin-maintenance.png' });
+    console.log('PASS: live Admin maintenance invalidates Teacher Area Review without an Exam/Seat write');
+  } finally { await browser.close(); }
+}
+verify().catch((error) => { console.error(error); process.exitCode = 1; });

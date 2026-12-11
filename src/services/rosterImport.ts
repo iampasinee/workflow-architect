@@ -8,13 +8,16 @@ import { normalizeStudentName, studentAcademicError, studentIdentityError, type 
 export const rosterHeader = ['ลำดับ', 'เลขประจำตัวนักศึกษา', 'อีเมล', 'ชื่อ - สกุล'];
 const headerKey = (text: string) => text.trim().toLowerCase().replace(/[\s_-]/g, '');
 
-function rosterRows(table: string[][]) {
+function rosterRows(table: string[][], allowCodeOnly = false) {
   const headers = (table[0] || []).map(headerKey);
   const code = headers.findIndex((key) => ['studentcode', 'studentid', 'เลขประจำตัวนักศึกษา', 'รหัสนักศึกษา'].includes(key));
   const name = headers.findIndex((key) => ['fullname', 'ชื่อสกุล', 'ชื่อนามสกุล'].includes(key));
   let email = headers.findIndex((key) => ['email', 'อีเมล', 'อีเมล์'].includes(key));
   if (email < 0 && code === 1 && name === 3 && !headers[2]) email = 2;
-  if (Math.min(code, name, email) < 0) throw new Error('ไม่พบหัวคอลัมน์รหัสนักศึกษา อีเมล หรือชื่อ-สกุล กรุณาตรวจสอบไฟล์ตามตัวอย่าง');
+  if (code < 0 || (!allowCodeOnly && Math.min(name, email) < 0)) {
+    throw new Error(allowCodeOnly ? 'ไม่พบหัวคอลัมน์รหัสนักศึกษา กรุณาตรวจสอบไฟล์ตามตัวอย่าง'
+      : 'ไม่พบหัวคอลัมน์รหัสนักศึกษา อีเมล หรือชื่อ-สกุล กรุณาตรวจสอบไฟล์ตามตัวอย่าง');
+  }
   const admissionYear = headers.findIndex((key) => ['admissionyear', 'ปีที่เข้าศึกษา'].includes(key));
   const rows = table.slice(1).map((row, index) => {
     return {
@@ -27,16 +30,30 @@ function rosterRows(table: string[][]) {
   return rows;
 }
 
-export function reviewRoster(table: string[][], students: Student[]) {
-  const seen = new Set<string>();
+export function reviewRoster(table: string[][], students: Student[], eligible = students, selected: string[] = []) {
+  const seen = new Map<string, ReturnType<typeof rosterRows>[number]>();
+  const byCode = groupByIdentity(students, (student) => normalizeStudentCode(student.studentCode));
+  const byEmail = groupByIdentity(students, (student) => normalizeAuthEmail(student.email));
+  const eligibleIds = new Set(eligible.map(({ id }) => id));
+  const selectedIds = new Set(selected);
   return rosterRows(table).map((row) => {
-    let error = '';
-    if (!/^\d{10,15}$/.test(row.studentCode) || !row.fullName) error = 'รหัสหรือชื่อไม่ครบ';
-    else if (row.email !== 's' + row.studentCode + '@email.kmutnb.ac.th') error = 'อีเมลไม่ตรงกับรหัสนักศึกษา';
-    else if (seen.has(row.studentCode)) error = 'รหัสซ้ำในไฟล์';
-    seen.add(row.studentCode);
-    const matches = students.filter((student) => normalizeStudentCode(student.studentCode) === row.studentCode);
-    return { ...row, student: matches[0], error: error || (matches.length !== 1 ? 'ไม่พบรายชื่อที่ตรงกันเพียงคนเดียวในตอนเรียน' : '') };
+    const matches = [...new Set([...(byCode.get(row.studentCode) || []), ...(byEmail.get(row.email) || [])])];
+    const student = matches[0];
+    const result = (status: string, error = '') => ({ ...row, student, status, error });
+    if (!/^\d{10,15}$/.test(row.studentCode) || !row.fullName) return result('ข้อมูลไม่ถูกต้อง', 'รหัสหรือชื่อไม่ครบ');
+    if (row.email !== 's' + row.studentCode + '@email.kmutnb.ac.th') return result('ข้อมูลตัวตนขัดแย้ง', 'อีเมลไม่ตรงกับรหัสนักศึกษา');
+    const first = seen.get(row.studentCode);
+    if (first) return first.email === row.email && first.fullName === row.fullName
+      ? result('แถวซ้ำในไฟล์', 'รหัสซ้ำในไฟล์')
+      : result('ข้อมูลตัวตนขัดแย้ง', 'แถวที่ใช้รหัสเดียวกันมีข้อมูลต่างกัน');
+    seen.set(row.studentCode, row);
+    if (!student) return result('ไม่พบรายชื่อ', 'ไม่พบรหัสนักศึกษาในระบบ');
+    if (matches.length !== 1 || normalizeStudentCode(student.studentCode) !== row.studentCode ||
+      normalizeAuthEmail(student.email) !== row.email || (student.fullName && normalizeStudentName(student.fullName) !== row.fullName)) {
+      return result('ข้อมูลตัวตนขัดแย้ง', 'รหัส อีเมล หรือชื่อไม่ตรงกับข้อมูลในระบบ');
+    }
+    if (!eligibleIds.has(student.id)) return result('ไม่มีสิทธิ์ในตอนเรียนนี้', 'นักศึกษาไม่อยู่ในรายชื่อที่มีสิทธิ์');
+    return result(selectedIds.has(student.id) ? 'เลือกไว้แล้ว' : 'พร้อมเพิ่ม');
   });
 }
 
@@ -61,8 +78,38 @@ function groupByIdentity<T>(records: T[], keyOf: (record: T) => string) {
   return index;
 }
 
+export function reviewExistingRosterIdentities(table: string[][], students: Student[]) {
+  const rows = rosterRows(table, true);
+  const byCode = groupByIdentity(students, (student) => normalizeStudentCode(student.studentCode));
+  const byEmail = groupByIdentity(students, (student) => normalizeAuthEmail(student.email));
+  const fileGroups = groupByIdentity(rows, (row) => row.studentCode);
+  const conflicts = new Set([...fileGroups].flatMap(([code, group]) => {
+    const [first] = group;
+    return group.some((row) => row.email !== first.email || row.fullName !== first.fullName ||
+      row.admissionYear !== first.admissionYear) ? [code] : [];
+  }));
+  return rows.map((row) => {
+    const matches = byCode.get(row.studentCode) || [];
+    const [student] = matches;
+    const result = <T extends string>(status: T, error = '') => ({ ...row, student, status, error });
+    if (!/^\d{10,15}$/.test(row.studentCode)) return result('INVALID', 'รหัสนักศึกษาต้องเป็นตัวเลข 10–15 หลัก');
+    if (conflicts.has(row.studentCode) || matches.length > 1 ||
+        (row.email && (row.email !== `s${row.studentCode}@email.kmutnb.ac.th` ||
+          byEmail.get(row.email)?.some(({ id }) => id !== student?.id))) ||
+        (student && ((row.email && normalizeAuthEmail(student.email) !== row.email) ||
+          (row.fullName && normalizeStudentName(student.fullName) !== row.fullName) ||
+          (row.admissionYear && String(student.admissionYear) !== row.admissionYear)))) {
+      return result('IDENTITY_CONFLICT', 'รหัส อีเมล ชื่อ หรือปีที่เข้าศึกษาไม่ตรงกับข้อมูลเดิม');
+    }
+    if (fileGroups.get(row.studentCode)?.[0] !== row) return result('DUPLICATE_IN_FILE');
+    if (!student) return result('NOT_FOUND', 'ไม่พบรหัสนักศึกษาในระบบ');
+    return { ...result('MATCHED'), student };
+  });
+}
+
 export function reviewNewStudents(
   table: string[][], students: Student[], accounts: MockAuthUser[], academic: AcademicState, scope: StudentImportContext,
+  reuseExistingOutsideScope = false,
 ) {
   const rows = rosterRows(table);
   const academicError = studentAcademicError(academic, scope);
@@ -84,9 +131,9 @@ export function reviewNewStudents(
   const existingByEmail = groupByIdentity(students, (student) => normalizeAuthEmail(student.email));
   const accountsByEmail = groupByIdentity(accounts, (account) => normalizeAuthEmail(account.email));
   return rows.map((row) => {
-    const result = (status: ImportRowStatus, error = '') => ({ ...row, status, error });
     const matches = [...new Set([...(existingByCode.get(row.studentCode) || []), ...(existingByEmail.get(row.email) || [])])];
     const existing = matches[0];
+    const result = (status: ImportRowStatus, error = '') => ({ ...row, status, error, student: existing });
     if (codeConflicts.has(row.studentCode) || emailConflicts.has(row.email)) {
       return result('IDENTITY_CONFLICT', 'รหัสหรืออีเมลซ้ำแต่ข้อมูลในไฟล์ไม่ตรงกัน');
     }
@@ -97,6 +144,14 @@ export function reviewNewStudents(
       return result('IDENTITY_CONFLICT', 'รหัส อีเมล หรือชื่อไม่ตรงกับข้อมูลในระบบ');
     }
     if (row.studentCode && byCode.get(row.studentCode) !== row) return result('DUPLICATE_IN_FILE');
+    if (existing && reuseExistingOutsideScope) {
+      const identityError = studentIdentityError(row);
+      if (identityError) return result('INVALID_ROW', identityError);
+      if (row.admissionYear && row.admissionYear !== String(existing.admissionYear)) {
+        return result('ADMISSION_YEAR_CONFLICT', 'ปีที่เข้าศึกษาไม่ตรงกับข้อมูลเดิม');
+      }
+      return result('EXISTING_MATCH');
+    }
     const invalid = studentIdentityError(row) || academicError;
     if (invalid) return result('INVALID_ROW', invalid);
     if ((row.admissionYear && row.admissionYear !== String(scope.admissionYear)) ||
@@ -110,17 +165,22 @@ export function reviewNewStudents(
   });
 }
 
+export async function readImportWorksheet(file: File) {
+  if (file.size > maxImportFileBytes) throw new Error('กรุณาเลือกไฟล์ไม่เกิน 10 MB');
+  const { readSheet } = await import('read-excel-file/browser');
+  try {
+    return await readSheet(file, 1);
+  } catch {
+    throw new Error('อ่านไฟล์ Excel ไม่สำเร็จ กรุณาตรวจสอบไฟล์ .xlsx และข้อมูลในชีตแรก');
+  }
+}
+
 export async function readRosterFile(file: File): Promise<string[][]> {
   if (file.size > maxImportFileBytes) throw new Error('กรุณาเลือกไฟล์ไม่เกิน 10 MB');
   const extension = file.name.split('.').pop()?.toLowerCase();
   if (extension === 'csv') return readCsvFile(file);
   if (extension === 'xlsx') {
-    const { readSheet } = await import('read-excel-file/browser');
-    try {
-      return (await readSheet(file, 1)).map((row) => row.map((cell) => String(cell ?? '')));
-    } catch {
-      throw new Error('อ่านไฟล์ Excel ไม่สำเร็จ กรุณาตรวจสอบไฟล์ .xlsx และข้อมูลในชีตแรก');
-    }
+    return (await readImportWorksheet(file)).map((row) => row.map((cell) => String(cell ?? '')));
   }
   if (extension !== 'pdf') throw new Error('รองรับ CSV, Excel (.xlsx) และ PDF แบบข้อความ');
   const pdf = await import('pdfjs-dist');

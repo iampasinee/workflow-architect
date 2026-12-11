@@ -22,7 +22,9 @@ test('Admin renders existing Students and guards referenced Course and Section d
   await expect(dialog.getByRole('alert')).toContainText('ไม่สามารถลบ');
   await expect(dialog.getByRole('button', { name: 'ยืนยัน', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'ปิด', exact: true }).click();
-  await page.getByRole('tab', { name: /ตอนเรียน/ }).click();
+  await page.getByRole('tab', { name: 'ตอนเรียน', exact: true }).click();
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
   const row = page.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ภาคเรียนที่ 1 / 2569' }).filter({ hasText: 'ตอนเรียนที่ 1' });
   await openSectionRowAction(page, row, 'ลบ');
   await expect(dialog.getByRole('alert')).toBeVisible();
@@ -64,7 +66,9 @@ test('Admin rejects duplicate period Section and overlapping cohort without pers
   await page.goto('/');
   await page.getByRole('button', { name: /ผู้ดูแลระบบส่วนกลาง/ }).click();
   await page.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' }).getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
-  await page.getByRole('tab', { name: /ตอนเรียน/ }).click();
+  await page.getByRole('tab', { name: 'ตอนเรียน', exact: true }).click();
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
   await page.getByPlaceholder('ค้นหาด้วยรหัสวิชา หรือชื่อวิชา...').fill('CS301');
   await openSectionRowAction(page, page.getByRole('row').filter({ hasText: 'ตอนเรียนที่ 9' }), 'แก้ไข');
   const dialog = page.getByRole('dialog', { name: 'แก้ไขตอนเรียน' });
@@ -84,6 +88,7 @@ test('Admin rejects duplicate period Section and overlapping cohort without pers
 
 test('Teacher ambiguous legacy draft stays persisted until an explicit canonical Section is selected', async ({ page }) => {
   await installFixture(page);
+  await page.clock.setFixedTime(new Date('2026-01-15T05:00:00Z'));
   const draft = { id: 'closure-legacy-draft', teacherId: 'tch_0001', updatedAt: '2026-11-27T00:00:00Z', state: {
     ...createEmptyExamWizardState(), courseId: 'crs_0001', sectionNo: '1', examName: 'ทดสอบร่างคลุมเครือ',
   } };
@@ -105,7 +110,7 @@ test('Teacher ambiguous legacy draft stays persisted until an explicit canonical
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await page.getByLabel('วันที่สอบ *').fill('2030-02-15');
-  await page.getByRole('button', { name: /B4-01B ชั้น 4/ }).click();
+  await page.getByLabel('ห้องสอบ *').selectOption({ label: (await page.getByRole('option', { name: /B4-01B — พร้อมสอบ/ }).textContent())!.trim() });
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   for (let index = 0; index < 4; index += 1) await page.getByRole('button', { name: index === 3 ? 'ไปตรวจสอบและบันทึก' : 'ถัดไป' }).click();
@@ -153,7 +158,7 @@ test('Teacher monitoring opens canonical Section with preserved historical roste
   expect(await readStored(page, 'securelab_submissions')).toEqual(before.submissions);
 });
 
-test('Admin New Section form rejects the existing composite key without writing', async ({ page }) => {
+test('Admin New Section proposes read-only numbers after the highest existing Section without writing during review', async ({ page }) => {
   await installFixture(page);
   await page.goto('/');
   await page.getByRole('button', { name: /ผู้ดูแลระบบส่วนกลาง/ }).click();
@@ -162,14 +167,13 @@ test('Admin New Section form rejects the existing composite key without writing'
   await page.getByRole('row').filter({ hasText: 'CS301' }).getByRole('button', { name: 'เปิดตอนเรียน', exact: true }).click();
   const dialog = openingDialog(page);
   const before = await readStored(page, 'securelab_courses');
-  await advanceOpening(dialog);
+  await dialog.getByLabel('ภาคการศึกษา').selectOption('1');
   await selectPrimaryTeacher(dialog);
   await advanceOpening(dialog);
+  const number = dialog.getByLabel('หมายเลขตอนเรียน CS301 รายการ 1');
+  await expect(number).toHaveValue('3');
+  await expect(number).toHaveAttribute('readonly', '');
   await advanceOpening(dialog);
-  await dialog.getByLabel('หมายเลขตอนเรียน CS301 รายการ 1').fill('1');
-  await advanceOpening(dialog);
-  await advanceOpening(dialog);
-  await expect(dialog.getByRole('button', { name: 'ยืนยันเปิด 1 ตอนเรียน' })).toBeDisabled();
-  await expect(dialog.getByRole('alert')).toContainText('รายวิชานี้มีตอนเรียนดังกล่าว');
+  await expect(dialog.getByText('ตอนเรียนที่ 3', { exact: true })).toBeVisible();
   expect(await readStored(page, 'securelab_courses')).toEqual(before);
 });

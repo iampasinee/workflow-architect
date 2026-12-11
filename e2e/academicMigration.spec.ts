@@ -97,6 +97,8 @@ test('v5 browser snapshot converges on the exact fresh academic catalog and pres
   await page.goto('/');
   await page.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
   await page.getByRole('navigation', { name: 'เมนูอาจารย์ผู้สอน' }).getByRole('button', { name: /จัดการรายวิชา/ }).click();
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
   await expect(page.getByText('CS301', { exact: true })).toBeVisible();
 });
 

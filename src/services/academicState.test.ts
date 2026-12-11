@@ -1,3 +1,5 @@
+import { resolveAcademicCalendar } from '../utils/academicCalendar';
+import { emptyStudentAcademicFilters, reconcileStudentAcademicFilters, studentClassGroupOptions } from './studentAcademicFilter';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { initialStudents } from '../data/initialData';
@@ -120,18 +122,15 @@ test('Faculty and Department are derived from selected Major', () => {
   assert.equal(fields.programCode, path.major?.code);
 });
 
-test('admission code and derived year use stored admissionYear and central academic year', () => {
-  const previous = academicSettings.currentAcademicYear;
-  try {
-    academicSettings.currentAcademicYear = 2569;
-    assert.equal(getAdmissionCode(2567), '67');
-    assert.equal(calculateYearLevelFromAdmissionYear(2567).yearLevel, 3);
-    assert.equal(withCalculatedStudentYear({ studentCode: '9900000000', admissionYear: 2567 }).yearLevel, 3);
-    academicSettings.currentAcademicYear = 2570;
-    assert.equal(calculateYearLevelFromAdmissionYear(2567).yearLevel, 4);
-  } finally {
-    academicSettings.currentAcademicYear = previous;
-  }
+test('admission code and derived year use stored admissionYear and central academic year', (context) => {
+  context.mock.timers.enable({ apis: ['Date'], now: new Date('2027-05-31T16:59:59Z') });
+  assert.equal(academicSettings.currentAcademicYear, 2569);
+  assert.equal(getAdmissionCode(2567), '67');
+  assert.equal(calculateYearLevelFromAdmissionYear(2567).yearLevel, 3);
+  assert.equal(withCalculatedStudentYear({ studentCode: '9900000000', admissionYear: 2567 }).yearLevel, 3);
+  context.mock.timers.tick(1000);
+  assert.equal(academicSettings.currentAcademicYear, 2570);
+  assert.equal(calculateYearLevelFromAdmissionYear(2567).yearLevel, 4);
 });
 
 test('future admission year is invalid and student ID only provides an editable suggestion', () => {
@@ -428,4 +427,42 @@ test('Major Code takes precedence over a shared name and a name-only legacy refe
     programCode: undefined, program: input.name };
   assert.equal(migrateAcademicStudents([legacy], academic)[0].majorId, undefined);
   assert.equal(migrateAcademicStudents([{ ...legacy, programCode: 'ITI' }], academic)[0].majorId, 'program_iti');
+});
+
+test('academic calendar crosses exact recurring Bangkok boundaries independent of host timezone', () => {
+  const cases = [
+    ['2026-05-31T16:59:59.999Z', 2568, 'summer'], ['2026-05-31T17:00:00.000Z', 2569, 1],
+    ['2026-11-30T16:59:59.999Z', 2569, 1], ['2026-11-30T17:00:00.000Z', 2569, 2],
+    ['2026-12-31T16:59:59.999Z', 2569, 2], ['2026-12-31T17:00:00.000Z', 2569, 2],
+    ['2027-03-31T16:59:59.999Z', 2569, 2], ['2027-03-31T17:00:00.000Z', 2569, 'summer'],
+    ['2027-05-31T16:59:59.999Z', 2569, 'summer'], ['2027-05-31T17:00:00.000Z', 2570, 1],
+    ['2028-02-29T16:59:59.999Z', 2570, 2],
+  ] as const;
+  const original = process.env.TZ;
+  try {
+    for (const zone of ['Asia/Bangkok', 'Pacific/Honolulu', 'Pacific/Auckland']) {
+      process.env.TZ = zone;
+      for (const [time, academicYear, semester] of cases) assert.deepEqual(resolveAcademicCalendar(new Date(time)), { academicYear, semester }, zone + ': ' + time);
+    }
+  } finally {
+    if (original === undefined) delete process.env.TZ;
+    else process.env.TZ = original;
+  }
+});
+test('academic filters retain historical group IDs and reconcile years using the selected dimension', () => {
+  const state = createInitialAcademicState();
+  const original = state.classGroups[0];
+  const recent = { ...original, id: 'repeat-recent', code: 'REPEATED', admissionYear: 2568 };
+  const historic = { ...recent, id: 'repeat-historic', admissionYear: 2564, status: 'inactive' as const };
+  state.classGroups = [historic, recent];
+  const filters = { ...emptyStudentAcademicFilters, majorId: recent.majorId };
+  const options = studentClassGroupOptions(state, filters, 2569);
+  assert.deepEqual(options.map(({ id }) => id), [historic.id, recent.id]);
+  assert.match(options[0].label, /ปีที่เข้าศึกษา 64/);
+  assert.match(options[1].label, /ปีที่เข้าศึกษา 68/);
+  const selected = { ...filters, admissionYear: '2564', yearLevel: '6', classGroupId: historic.id };
+  assert.equal(reconcileStudentAcademicFilters(state, selected, 2569), selected);
+  assert.deepEqual(reconcileStudentAcademicFilters(state, selected, 2570), { ...selected, yearLevel: '' });
+  assert.deepEqual(reconcileStudentAcademicFilters(state, { ...selected, yearLevel: '2' }, 2569, true),
+    { ...selected, yearLevel: '2', admissionYear: '', classGroupId: '' });
 });

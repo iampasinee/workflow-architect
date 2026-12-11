@@ -201,7 +201,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
         <div className="flex items-center gap-4">
           <div className="rounded-2xl border border-blue-100 bg-blue-50 p-3 text-blue-600"><Network className="h-6 w-6" /></div>
           <div>
-            <h1 className="text-lg font-bold text-slate-950">จัดการคณะ ภาควิชา สาขาวิชา และกลุ่มเรียน</h1>
+            <h1 className="text-xl font-bold text-slate-950">จัดการคณะ ภาควิชา สาขาวิชา และกลุ่มเรียน</h1>
             <p className="mt-1 text-xs text-slate-500">จัดการโครงสร้างการศึกษาและกลุ่มประจำของนักศึกษา โดยไม่เปลี่ยนโครงสร้างตอนเรียนของรายวิชา</p>
           </div>
         </div>

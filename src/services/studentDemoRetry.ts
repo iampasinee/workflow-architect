@@ -31,6 +31,22 @@ export const getStudentAttemptStagingKey = (
   attemptId: string,
 ): string => `${examId}:${studentId}:attempt:${attemptId}`;
 
+const resumeKey = (examId: string, studentId: string) => `securelab_resume_attempt:${examId}:${studentId}`;
+
+export function resumeConfiguredAttempt(examId: string, studentId: string, fallback: string) {
+  try {
+    const key = resumeKey(examId, studentId);
+    const existing = sessionStorage.getItem(key);
+    if (existing && /^[\w-]{1,120}$/.test(existing)) return existing;
+    sessionStorage.setItem(key, fallback);
+  } catch { /* Staging remains available without resumability in restricted contexts. */ }
+  return fallback;
+}
+
+export function clearConfiguredAttempt(examId: string, studentId: string) {
+  try { sessionStorage.removeItem(resumeKey(examId, studentId)); } catch { /* Optional browser session state. */ }
+}
+
 export const recordStudentSubmission = (
   canonical: Submission[],
   demoAttempts: Submission[],

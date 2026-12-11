@@ -1,4 +1,4 @@
-import type { ExamLayout, Room, SeatBinding } from '../types';
+import type { ExamLayout, Room, SeatAssignment, SeatBinding } from '../types';
 
 export type { ExamLayout } from '../types';
 
@@ -23,4 +23,18 @@ export const seatsInLayout = (room: Room, layout?: ExamLayout): SeatBinding[] =>
 
 export const availableExamSeats = (room: Room, layout?: ExamLayout) =>
   seatsInLayout(room, layout).filter((seat) => seat.status === 'online' && !seat.disabled && seat.machineNo);
+
+export function allocateExamSeats(examId: string, studentIds: string[], seats: SeatBinding[], previous: SeatAssignment[]) {
+  if (!studentIds.length || studentIds.length > seats.length || new Set(studentIds).size !== studentIds.length) return;
+  const eligible = new Set(studentIds);
+  const available = new Set(seats.map((seat) => seat.seatNo));
+  const kept = new Map<string, SeatAssignment>();
+  for (const assignment of previous) {
+    if (eligible.has(assignment.studentId) && !kept.has(assignment.studentId) && available.delete(assignment.seatNo)) {
+      kept.set(assignment.studentId, assignment);
+    }
+  }
+  const free = [...available];
+  return studentIds.map((studentId) => kept.get(studentId) || { examId, studentId, seatNo: free.shift()! });
+}
 

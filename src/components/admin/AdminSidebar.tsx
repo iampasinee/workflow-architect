@@ -5,8 +5,6 @@ import {
   Network,
   Users,
   Monitor,
-  ScanFace,
-  ShieldAlert,
   ScrollText,
   UserRound,
   ChevronDown,
@@ -28,7 +26,7 @@ interface AdminSidebarProps {
 }
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({ collapsed, onToggle, mobileOpen = false, onMobileClose }) => {
-  const { activeAdminRoute, setActiveAdminRoute, violations, language } = useApp();
+  const { activeAdminRoute, setActiveAdminRoute, language } = useApp();
   const isThai = language === 'th';
   const usersRouteActive = isUserManagementRoute(activeAdminRoute);
   const [usersExpanded, setUsersExpanded] = useState(usersRouteActive);
@@ -37,7 +35,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ collapsed, onToggle,
     if (usersRouteActive) setUsersExpanded(true);
   }, [activeAdminRoute, usersRouteActive]);
 
-  const unacknowledgedViolations = violations.filter((violation) => !violation.acknowledged).length;
   const userSubItems = [
     { id: 'A2_STUDENTS', label: 'นักศึกษา', icon: GraduationCap },
     { id: 'A2_TEACHERS', label: 'อาจารย์', icon: BriefcaseBusiness },
@@ -47,13 +44,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ collapsed, onToggle,
     { id: 'ACADEMIC', label: 'จัดการคณะและกลุ่มเรียน', icon: Network },
     { id: 'COURSES', label: 'จัดการรายวิชาและตอนเรียน', icon: BookOpen },
     { id: 'A4', label: 'ห้องสอบและเครื่องคอมพิวเตอร์', icon: Monitor },
-    { id: 'A6', label: 'จัดการข้อมูลใบหน้าอ้างอิง', icon: ScanFace },
-    {
-      id: 'A8',
-      label: 'ความปลอดภัยและการตรวจจับ',
-      icon: ShieldAlert,
-      badge: unacknowledgedViolations || undefined,
-    },
     { id: 'A10', label: 'บันทึกประวัติระบบ', icon: ScrollText },
     { id: 'A12', label: 'ข้อมูลผู้ดูแลระบบ', icon: UserRound },
   ];
@@ -66,8 +56,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ collapsed, onToggle,
   const isMenuItemActive = (route: string) =>
     activeAdminRoute === route ||
     (route === 'A4' && activeAdminRoute === 'A5') ||
-    (route === 'A6' && activeAdminRoute === 'A7') ||
-    (route === 'A8' && activeAdminRoute === 'A9') ||
     (route === 'A10' && activeAdminRoute === 'A11');
 
   const activeClasses = 'bg-blue-50 text-blue-700';
@@ -188,12 +176,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({ collapsed, onToggle,
               >
                 <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
                 <span className={`truncate ${collapsed ? 'md:hidden' : ''}`}>{item.label}</span>
-                {item.badge && (
-                  <span className={`ml-auto rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold text-white ${collapsed ? 'md:hidden' : ''}`}>
-                    {item.badge}
-                  </span>
-                )}
-                {item.badge && collapsed && <span className="absolute top-2 right-2 hidden h-2 w-2 rounded-full bg-red-600 md:block" />}
               </button>
             );
           })}

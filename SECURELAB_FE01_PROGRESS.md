@@ -65,3 +65,34 @@ Domain ผ่าน 252/252 และ Chromium ผ่าน 64/64 สองร�
 เปิดตอนเรียนแบบเลือกอาจารย์หลักก่อนเพิ่มหลายรายวิชา กำหนดหมายเลขและผู้สอนร่วมรายตอนเรียน ตรวจทั้ง batch ก่อนบันทึก แล้วจัดรายชื่อภายหลังจากเมนูของแต่ละตอนเรียน นักศึกษาไม่ได้สิทธิ์สอบจาก roster ที่ยังไม่ตั้งค่า คง Section IDs และประวัติสอบเดิม
 
 ผลตรวจรับทางเทคนิคผ่าน 20/20 Domain tests 258/258 และ Chromium 69/69 สองรอบบน fingerprint เดียวกัน Frontend เปิดที่ [localhost:3000](http://localhost:3000/) Backend fingerprint ตรง WP21 และงาน Backend ยัง ON_HOLD รอเจ้าของตรวจรับ [รายงาน FE-01.5](SECURELAB_FE01_5_TEACHING_ASSIGNMENT_REPORT.md) · [ผลต่อ Backend](SECURELAB_FE01_5_BACKEND_ARCHITECTURE_IMPACT.md)
+
+## FE-01.6 — Automatic Calendar, Section Roster Import และ Bulk Teaching Assignment
+
+ใช้ปฏิทิน Asia/Bangkok เริ่มปีใหม่และภาคเรียน 1 วันที่ 1 มิ.ย. ภาคเรียน 2 วันที่ 1 ธ.ค. และภาคฤดูร้อนวันที่ 1 เม.ย. คงปีประวัติและปีล่วงหน้าที่เคยบันทึกไว้ เปลี่ยนตัวกรองได้โดยไม่เปลี่ยนปีการศึกษากลาง นำปุ่มตั้งปีและเพิ่มแผนเปิดสอนเดิมออก
+
+เปิดตอนเรียนผ่าน Wizard สี่ขั้น ตารางรวมรายวิชา จำนวน เลขตอนเรียนแบบอ่านอย่างเดียว และผู้สอนร่วม นำเข้าแผนการสอน CSV/XLSX ใช้เลขจากไฟล์ ตรวจ Course/Teacher/Section ทั้งชุด และต้องอนุมัติพร้อมเลือกคณะก่อนสร้างรายวิชาใหม่
+
+Admin นำเข้ารายชื่อเข้าตอนเรียนจาก CSV/XLSX/PDF ตารางข้อความ โดยอ้างอิง Student Master เดิมหรือสร้างเมื่อมีข้อมูลตามเงื่อนไข บันทึก roster และข้อมูลที่เกี่ยวข้องผ่าน journal เดียว รักษา frozen Exam roster และเงื่อนไขการลงทะเบียนเดิม
+
+ตรวจผ่าน 40/40 เกณฑ์ Domain tests 261/261 และ Chromium 77/77 สองรอบบน revision เดียวกัน Frontend เปิดที่ [localhost:3000](http://localhost:3000/) Backend fingerprint ตรง WP21 และงาน Backend ยัง ON_HOLD รอเจ้าของตรวจรับ [รายงาน FE-01.6](SECURELAB_FE01_6_ACADEMIC_CALENDAR_AND_BULK_ASSIGNMENT_REPORT.md) · [ผลต่อ Backend](SECURELAB_FE01_6_BACKEND_ARCHITECTURE_IMPACT.md)
+
+## FE-01.7 — Course Management UI และ Typography
+
+ปรับส่วนหัวหน้าจัดการรายวิชาและตอนเรียน รวมปี/เทอมและอาจารย์ผู้สอนหลักใน Wizard สามขั้น และใช้ตารางเลื่อนภายในสำหรับกำหนดตอนเรียนกับผู้สอนร่วม Frontend ใช้ Sarabun และ IBM Plex Mono จาก WOFF2 ในโปรเจกต์
+
+Domain tests ผ่าน 261/261 และ Chromium ผ่าน 79/79 สองรอบบน revision เดียวกัน ตรวจฟอนต์ขณะปิดเครือข่ายภายนอกแล้ว Frontend เปิดที่ [localhost:3000](http://localhost:3000/) และ Backend ยัง ON_HOLD ผลเกณฑ์ผ่าน 37/38 โดย AC-01 รอเทียบกับไฟล์ภาพอ้างอิงของเจ้าของ การตรวจรับของเจ้าของยังรอยืนยัน [รายงาน FE-01.7](SECURELAB_FE01_7_UI_TYPOGRAPHY_REPORT.md)
+## FE-01.7.1 — ตรวจรับภาพอ้างอิง
+
+บันทึกภาพจาก Frontend ที่ 1440, 1920 และ 390 px แล้ว ยังเข้าไม่ถึงภาพอ้างอิงของเจ้าของทั้งสองภาพ จึงคง AC-01 ที่ NOT_RUN และผลรวม 37/38 ค่า fingerprint ของ Frontend และ Backend ตรงกับ FE-01.7 [รายงาน FE-01.7.1](SECURELAB_FE01_7_1_VISUAL_ACCEPTANCE_REPORT.md)
+
+## FE-01.7.2 — ตัวกรองคณะและตารางเปิดตอนเรียน
+
+เพิ่มตัวกรองคณะอาจารย์และรายวิชา ขยาย Wizard ขั้นที่ 2 จัดเลข Sec สี่ช่องต่อแถว และเปลี่ยนปุ่มนำออกเป็นไอคอนพร้อมชื่อสำหรับคีย์บอร์ด Domain ผ่าน 261/261 และ Chromium ผ่าน 80/80 สองรอบบน revision เดียวกัน Backend ยัง ON_HOLD ภาพอ้างอิงยังเข้าไม่ถึง AC-01 จึงเป็น NOT_RUN และผลรวมคงที่ 37/38 [รายงาน FE-01.7.2](SECURELAB_FE01_7_2_WIZARD_UI_REFINEMENT_REPORT.md)
+
+## FE-01.7.3 — จัดตำแหน่งตัวกรองใน Wizard
+
+ขั้นที่ 1 ย้ายตัวกรองคณะอาจารย์ไปด้านขวาของช่องค้นหา ขั้นที่ 2 วางตัวกรองคณะรายวิชาด้านซ้ายของช่องค้นหาและคุมให้แคบกว่า ทั้งสองขั้นจัดซ้อนในมือถือ Domain ผ่าน 261/261 และ Chromium ผ่าน 80/80 สองรอบบน revision เดียวกัน Backend ยัง ON_HOLD การตรวจรับของเจ้าของรอยืนยัน [รายงาน FE-01.7.3](SECURELAB_FE01_7_3_FILTER_LAYOUT_REFINEMENT_REPORT.md)
+
+## FE-01.8 — จัดรายชื่อตอนเรียนและผังห้องยืดหยุ่น
+
+หน้ารายชื่อตอนเรียนแสดง effective roster เพิ่มหลายคน และเปิดตัวนำเข้า CSV/XLSX/PDF เดิมได้จากรายการสมาชิก ผังห้องชั้น 4 แยกที่นั่งจริง ที่นั่งไม่มีเครื่อง และทางเดิน ปรับขนาดรายห้อง พร้อมตรวจข้อมูลอ้างอิงก่อนลดผัง ตรวจผ่าน A 20/20 และ B 24/24, Domain 265/265 และ Chromium 83/83 สองรอบ Backend ยัง ON_HOLD และ Owner Acceptance ยังรอยืนยัน [Final Acceptance](SECURELAB_FE01_8_FINAL_ACCEPTANCE_REPORT.md)

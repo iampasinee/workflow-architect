@@ -1,0 +1,14 @@
+{
+  "apiContainer": "49123ae212a1ff9625877989a45b9fd04da63b3f3332cfe75578a2b103668350",
+  "migrationContainer": "7625633fc01fc99b83771abbcc8dc9b238b02f4de11496db99fe98ed7571a888",
+  "databaseContainer": "b43a049f74360c84c54a31a055b637c14dae1fe94e8e1539483fcec6ab3e4ff8",
+  "databaseNetworks": [
+    "securelab-wp21-qual-c97038be_database",
+    "securelab-wp21-qual-c97038be_test_access"
+  ],
+  "volume": "securelab-wp21-qual-c97038be_pgdata",
+  "verifiedBackendImage": "sha256:e8e70790f9bb0cfcb6f9ce0712355b854149567f0a58bd078514c57b6d247edb",
+  "apiMountedSecretRefs": [
+    "/run/secrets/wp21_runtime_password"
+  ]
+}

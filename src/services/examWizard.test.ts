@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Course, ExamSession, Room, Student } from '../types';
+import type { Course, ExamSession, Room, Student, Teacher } from '../types';
+import { resolveAcademicCalendar } from '../utils/academicCalendar';
+import { examAreaCommandError, examSeatRosterIds, planExamArea } from './examArea';
 import { coursesForTeacher } from './courseState';
 import { getAuthorizedMonitoringExams } from './teacherMonitoring';
+import { answerFileCountError, answerFileError, questionPolicyError, resolveQuestionPolicy, submissionCompliance, submissionPolicyChanged } from './questionSubmission';
 import {
   calculateExamDurationMinutes,
   applyRecommendedExamResources,
@@ -11,6 +14,7 @@ import {
   examWizardStateFromSession,
   examWizardToSession,
   filterExamDrafts,
+  filterWizardCourses,
   findExamRoomConflict,
   getNextPolicySubStep,
   getExamResourceMeaning,
@@ -64,6 +68,65 @@ const completeState = () => ({
 const existingExam: ExamSession = {
   id: 'exam-existing', ...examWizardToSession({ ...completeState(), examName: 'สอบกลางภาค', startTime: '13:00', endTime: '15:00' }),
 };
+
+test('creation filters Bangkok June, December and April rollovers without losing co-teacher authorization', () => {
+  const first = { ...courses[0].sections[0], id: 'first', sectionNo: '1' };
+  const second = { ...first, id: 'second', semester: 2, teacherId: 'teacher-b', primaryTeacherId: 'teacher-b', coTeacherIds: ['teacher-a'] };
+  const summer = { ...first, id: 'summer', semester: 'summer', academicYear: 2568 };
+  const catalog: Course[] = [{ ...courses[0], sections: [first, second, summer, courses[0].sections[1]] }];
+  for (const [date, id] of [
+    ['2026-05-31T16:59:59Z', 'summer'], ['2026-05-31T17:00:00Z', 'first'],
+    ['2026-11-30T17:00:00Z', 'second'], ['2026-03-31T17:00:00Z', 'summer'],
+  ]) {
+    const period = resolveAcademicCalendar(new Date(date));
+    assert.deepEqual(filterWizardCourses(catalog, 'teacher-a', period)[0].sections.map((section) => section.id), [id]);
+    assert.deepEqual(filterWizardCourses(catalog, 'no-assignment', period), []);
+  }
+});
+
+test('explicit participant arrays reject empty, duplicated and ineligible ids without becoming full Section', () => {
+  const env = { courses, students, rooms, examSessions: [] };
+  for (const ids of [[], ['student-1', 'student-1'], ['student-other'], ['missing']]) {
+    assert.ok(validateExamWizard({ ...completeState(), importedStudentIds: ids }, env).students);
+  }
+  assert.equal(validateExamWizard({ ...completeState(), importedStudentIds: ['student-1'] }, env).students, undefined);
+  assert.deepEqual(examSeatRosterIds(students.slice(0, 2), ['student-1', 'student-1']), []);
+});
+
+test('ordinary creation rejects partial occupancy, respects adjacency, extends occupancy by working time and excludes self', () => {
+  const partial = { ...existingExam, startTime: '11:00', endTime: '12:00', layout: { firstRow: 2, rows: 1, columns: 2 } };
+  const candidate = { ...completeState(), layout: { firstRow: 1, rows: 1, columns: 3 } };
+  const environment = { courses, students, rooms, examSessions: [partial] };
+  assert.ok(validateExamWizard(candidate, environment).conflict);
+  assert.equal(findExamRoomConflict([partial], { ...candidate, layout: undefined, startTime: '12:00', endTime: '13:00' }), undefined);
+  assert.ok(findExamRoomConflict([{ ...partial, individualAdjustedMinutes: { 'student-1': 10 } }],
+    { ...candidate, layout: undefined, startTime: '12:00', endTime: '13:00' }));
+  assert.equal(findExamRoomConflict([partial], { ...partial, layout: undefined }, partial.id), undefined);
+  assert.equal(validateExamWizard(examWizardStateFromSession(partial), { ...environment, editingExamId: partial.id }).conflict, undefined);
+});
+
+test('area plan retains compatible seats, proposes moves and rejects capacity, overlap or a protected command', () => {
+  const exam = { ...existingExam, roomId: 'room-a' };
+  const lab: Room = { ...rooms[0], rows: 3, columns: 3, seats: [
+    ...rooms[0].seats, { ...rooms[0].seats[0], seatNo: 'B1' }, { ...rooms[0].seats[0], seatNo: 'B2', disabled: true },
+    { ...rooms[0].seats[0], seatNo: 'B3', status: 'offline' },
+  ] };
+  const layout = { firstRow: 1, rows: 1, columns: 2 };
+  const previous = [{ examId: exam.id, studentId: 'student-1', seatNo: 'A2' }, { examId: exam.id, studentId: 'student-2', seatNo: 'B1' }];
+  assert.deepEqual(planExamArea(exam, lab, [], ['student-1', 'student-2'], previous, layout).assignments, [
+    previous[0], { ...previous[1], seatNo: 'A1' },
+  ]);
+  assert.match(planExamArea(exam, lab, [], ['student-1', 'student-2'], previous, { ...layout, firstRow: 2 }).error!, /ไม่เพียงพอ/);
+  assert.match(planExamArea(exam, lab, [], ['student-1'], previous, layout).error!, /ที่นั่งเดิมไม่ตรง/);
+  assert.match(planExamArea(exam, lab, [{ ...exam, id: 'other', layout }], ['student-1', 'student-2'], previous, layout).error!, /ซ้อน/);
+  const now = new Date('2026-12-01T00:00:00');
+  const environment = { courses, role: 'teacher' as const, teacher: { id: 'teacher-a', accountStatus: 'active' } as Teacher };
+  assert.equal(examAreaCommandError(environment, exam, now), undefined);
+  assert.ok(examAreaCommandError({ ...environment, teacher: { ...environment.teacher, id: 'teacher-b' } }, exam, now));
+  assert.ok(examAreaCommandError(environment, { ...exam, status: 'completed' }, now));
+  assert.ok(examAreaCommandError(environment, { ...exam, eligibleStudentIds: ['student-1'] }, now));
+  assert.ok(examAreaCommandError(environment, exam, new Date('2026-12-14T14:00:00')));
+});
 
 test('Teacher receives only Courses and Sections assigned as primary or co-teacher', () => {
   const authorized = coursesForTeacher(courses, 'teacher-a');
@@ -269,4 +332,64 @@ test('created ExamSession enters the canonical monitoring source and edits prese
   const updated = { ...created, ...examWizardToSession(editing, created.status) };
   assert.equal(updated.id, 'exam-new');
   assert.equal(updated.examName, 'สอบปลายภาค - แก้ไขชื่อ');
+});
+
+test('question policy preserves simple legacy behavior and round-trips independent overrides', () => {
+  const state = createEmptyExamWizardState();
+  assert.equal(examWizardToSession(state).fileRequirements.questionRequirements, undefined);
+  const draft = { ...state, questionCount: 5, acceptedExtensions: ['.zip', '.pdf', '.py'],
+    questionRequirements: [
+      { questionNumber: 1, fileCount: { mode: 'exact' as const, count: 2 } },
+      { questionNumber: 2, allowedExtensions: ['.PDF', '.pdf', '.py'] },
+      { questionNumber: 3, fileCount: { mode: 'maximum' as const, count: 3 }, allowedExtensions: ['.py'] },
+      { questionNumber: 4, fileCount: { mode: 'minimum' as const, count: 1 } },
+    ] };
+  const exam = examWizardToSession(draft);
+  assert.equal(questionPolicyError(exam), undefined);
+  assert.deepEqual(resolveQuestionPolicy(exam, 2).extensions, ['.pdf', '.py']);
+  assert.deepEqual(resolveQuestionPolicy(exam, 5).extensions, ['.zip', '.pdf', '.py']);
+  assert.equal(resolveQuestionPolicy(exam, 5).count, undefined);
+  assert.deepEqual(examWizardStateFromSession({ ...exam, id: 'question-exam' }).questionRequirements, exam.fileRequirements.questionRequirements);
+  assert.equal(submissionPolicyChanged(exam, { ...exam, fileRequirements: { ...exam.fileRequirements, questionRequirements: undefined } }), true);
+});
+
+test('question policy detects unsupported extensions, invalid counts, duplicate questions and impossible totals', () => {
+  const state = { ...createEmptyExamWizardState(), questionCount: 2, acceptedExtensions: ['.py', '.pdf'], requiredFileCount: 4 };
+  const invalid = [
+    [{ questionNumber: 0 }],
+    [{ questionNumber: 3 }],
+    [{ questionNumber: 1 }, { questionNumber: 1 }],
+    [{ questionNumber: 1, allowedExtensions: ['.exe'] }],
+    [{ questionNumber: 1, fileCount: { mode: 'exact' as const, count: 1.5 } }],
+    [{ questionNumber: 1, fileCount: { mode: 'maximum' as const, count: 0 } }],
+    [{ questionNumber: 1, fileCount: { mode: 'minimum' as const, count: -1 } }],
+    [{ questionNumber: 1, fileCount: { mode: 'exact' as const, count: 1 }, requiredExtensionCounts: [{ extension: '.py', count: 1 }, { extension: '.pdf', count: 1 }] }],
+    [{ questionNumber: 1, fileCount: { mode: 'maximum' as const, count: 1 } }],
+  ];
+  for (const questionRequirements of invalid) {
+    assert.ok(questionPolicyError({ questionCount: state.questionCount, fileRequirements: { ...state, questionRequirements } }));
+  }
+});
+
+test('file admission checks association, original suffix and size independently of completeness', () => {
+  const exam = examWizardToSession({ ...createEmptyExamWizardState(), questionCount: 2, acceptedExtensions: ['.py', '.pdf', '.zip'],
+    maxSizeMb: 1, questionRequirements: [
+      { questionNumber: 1, allowedExtensions: ['.py', '.pdf'], fileCount: { mode: 'exact', count: 2 },
+        requiredExtensionCounts: [{ extension: '.py', count: 1 }, { extension: '.pdf', count: 1 }] },
+      { questionNumber: 2, fileCount: { mode: 'minimum', count: 1 } },
+    ] });
+  const python = { questionNumber: 1, originalName: 'answer.PY', submissionName: 'answer.py', sizeBytes: 8 };
+  assert.equal(answerFileError(exam, python), undefined);
+  assert.ok(answerFileError(exam, { ...python, questionNumber: 3 }));
+  assert.ok(answerFileError(exam, { ...python, submissionName: 'answer.pdf' }));
+  assert.ok(answerFileError(exam, { ...python, sizeBytes: 0 }));
+  assert.ok(answerFileError(exam, { ...python, sizeBytes: 1048577 }));
+  assert.ok(answerFileError(exam, { ...python, originalName: 'answer.zip' }));
+  assert.ok(answerFileCountError(exam, 1, ['.py', '.py', '.pdf']));
+  assert.equal(answerFileCountError(exam, 1, ['.py', '.py']), undefined);
+  assert.equal(submissionCompliance(exam, [python, python]).status, 'incomplete');
+  const check = submissionCompliance(exam, [python]);
+  assert.match(check.questions[0].issues.join(' '), /\.pdf/);
+  assert.match(check.questions[1].issues.join(' '), /ขาดไฟล์/);
+  assert.equal(submissionCompliance(exam, [python, { ...python, originalName: 'report.pdf' }, { ...python, questionNumber: 2 }]).status, 'complete');
 });

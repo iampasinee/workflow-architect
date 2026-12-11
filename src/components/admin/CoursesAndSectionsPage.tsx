@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle, ArrowUpDown, BookOpen, BookPlus, CalendarDays, Check, ChevronLeft, ChevronRight, Eye,
+  AlertTriangle, ArrowUpDown, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Eye,
   Filter, GraduationCap, Pencil, Plus, Search, Trash2, Upload, Users,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -11,15 +11,19 @@ import {
   cohortKey, courseDeleteError, courseOfferingSettings, courseOfferingsForTerm, findSection, sectionDeleteError, sectionRosterLabel, sectionRosterStatus,
   sectionIdOf, sectionStudentCount,
 } from '../../services/courseState';
-import { getAdmissionCode, useAcademicYear } from '../../utils/academicYear';
+import { getAdmissionCode } from '../../utils/academicYear';
 import { formatMajorLabel, isAcademicPathActive } from '../../services/academicState';
 import { Modal } from '../common/Modal';
 import { CourseImportDialog } from './CourseImportDialog';
 import { TeachingAssignmentDialog } from './TeachingAssignmentDialog';
 import { SectionCohortFields, SectionRosterDialog } from './SectionRosterDialog';
-import { AcademicYearSelect, SemesterSelect } from './AcademicPeriodFields';
+import { AcademicYearSelect, SemesterSelect } from '../common/AcademicPeriodFields';
 import { academicPeriodYears, formatSemester as semesterLabel } from '../../utils/academicPeriod';
 import { RowActionMenu } from '../common/RowActionMenu';
+import { useAcademicPeriod } from '../../utils/academicCalendar';
+import { parseCourseSemester } from '../../utils/academicPeriod';
+import { TeachingImportDialog } from './TeachingImportDialog';
+import { SectionRosterImportDialog } from './SectionRosterImportDialog';
 
 type Tab = 'courses' | 'offerings' | 'sections';
 type Sort = { key: string; asc: boolean };
@@ -42,16 +46,16 @@ const emptySectionForm = (courseId = ''): SectionInput => ({
 export const CoursesAndSectionsPage: React.FC = () => {
   const {
     courses, academicState, teachers, students, examSessions, saveCourseRecord, saveSectionRecord,
-    deleteCourse, deleteSectionRecord, setSectionStatus, saveCoursePlan, planningAcademicYear, saveAcademicPeriodSettings,
+    deleteCourse, deleteSectionRecord, setSectionStatus, saveCoursePlan,
   } = useApp();
-  const currentYear = useAcademicYear();
-  const [planCourseId, setPlanCourseId] = useState<string | null>(null);
+  const currentPeriod = useAcademicPeriod();
+  const currentYear = currentPeriod.academicYear;
   const [cancelPlanId, setCancelPlanId] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('courses');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [semesterFilter, setSemesterFilter] = useState('');
-  const [yearFilter, setYearFilter] = useState('');
+  const [semesterFilter, setSemesterFilter] = useState<string | null>(null);
+  const [yearFilter, setYearFilter] = useState<string | null>(null);
   const [facultyFilter, setFacultyFilter] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [courseFilter, setCourseFilter] = useState('');
@@ -63,11 +67,12 @@ export const CoursesAndSectionsPage: React.FC = () => {
   const [courseImportOpen, setCourseImportOpen] = useState(false);
   const [courseForm, setCourseForm] = useState<CourseInput>(() => emptyCourseForm());
   const [sectionEditor, setSectionEditor] = useState<{ course: Course; section: Section } | null>(null);
-  const [opening, setOpening] = useState<{ courseId?: string } | null>(null);
+  const [opening, setOpening] = useState<{ courseId?: string; term: CourseTerm } | null>(null);
+  const [teachingImport, setTeachingImport] = useState(false);
+  const [rosterImport, setRosterImport] = useState<{ course: Course; section: Section } | null>(null);
   const [rosterEditor, setRosterEditor] = useState<{ course: Course; section: Section } | null>(null);
   const [sectionMenu, setSectionMenu] = useState<string | null>(null);
   const [rosterFilter, setRosterFilter] = useState('');
-  const [yearSetting, setYearSetting] = useState<{ current: string; planning: string } | null>(null);
   const [sectionForm, setSectionForm] = useState<SectionInput>(() => emptySectionForm());
   const [detail, setDetail] = useState<{ type: Tab; course: Course; section?: Section } | null>(null);
   const [confirm, setConfirm] = useState<{ type: Tab; action: 'delete' | 'status'; course: Course; section?: Section } | null>(null);
@@ -76,7 +81,7 @@ export const CoursesAndSectionsPage: React.FC = () => {
   const allSections = useMemo(() => courses.flatMap((course) => course.sections.map((section) => ({ course, section, id: sectionIdOf(course.id, section) }))), [courses]);
   const selectedTerm: CourseTerm = {
     academicYear: Number(yearFilter) || currentYear,
-    semester: semesterFilter === 'summer' ? 'summer' : semesterFilter === '2' ? 2 : courseOfferingSettings.currentSemester,
+    semester: parseCourseSemester(semesterFilter || '') || currentPeriod.semester,
   };
   const offerings = courseOfferingsForTerm(courses, selectedTerm);
   const teachersInTerm = new Set(offerings.flatMap((row) => row.teacherIds));
@@ -89,7 +94,10 @@ export const CoursesAndSectionsPage: React.FC = () => {
   ];
   const departments = academicState.departments.filter((department) => !facultyFilter || department.facultyId === facultyFilter);
   const activeTeachers = teachers.filter((teacher) => teacher.accountStatus === 'active');
-  const sectionYears = academicPeriodYears(courses, currentYear, planningAcademicYear);
+  const sectionYears = academicPeriodYears(courses, currentYear);
+  const creatableYears = sectionYears.filter((year) => year <= currentYear);
+  const sectionYearFilter = yearFilter ?? String(currentYear);
+  const sectionSemesterFilter = semesterFilter ?? String(currentPeriod.semester);
 
   const courseRows = useMemo(() => courses.filter((course) => {
     const term = search.trim().toLowerCase();
@@ -106,8 +114,8 @@ export const CoursesAndSectionsPage: React.FC = () => {
     const term = search.trim().toLowerCase();
     const teacherIds = [section.primaryTeacherId || section.teacherId, ...(section.coTeacherIds || [])];
     return (!term || `${course.courseCode} ${course.courseName}`.toLowerCase().includes(term)) &&
-      (!statusFilter || (section.status || 'active') === statusFilter) && (!semesterFilter || String(section.semester) === semesterFilter) &&
-      (!yearFilter || section.academicYear === Number(yearFilter)) && (!facultyFilter || course.facultyId === facultyFilter) &&
+      (!statusFilter || (section.status || 'active') === statusFilter) && (!sectionSemesterFilter || String(section.semester) === sectionSemesterFilter) &&
+      (!sectionYearFilter || section.academicYear === Number(sectionYearFilter)) && (!facultyFilter || course.facultyId === facultyFilter) &&
       (!departmentFilter || course.departmentId === departmentFilter) && (!courseFilter || course.id === courseFilter) &&
       (!teacherFilter || teacherIds.includes(teacherFilter)) &&
       (!cohortFilter || section.cohorts?.some((cohort) => cohort.majorId === cohortFilter)) &&
@@ -117,7 +125,7 @@ export const CoursesAndSectionsPage: React.FC = () => {
       : sort.key === 'year' ? section.academicYear : course.courseCode;
     const result = String(value(left)).localeCompare(String(value(right)), 'th', { numeric: true, sensitivity: 'base' });
     return sort.asc ? result : -result;
-  }), [allSections, search, statusFilter, semesterFilter, yearFilter, facultyFilter, departmentFilter, courseFilter, teacherFilter, cohortFilter, rosterFilter, sort]);
+  }), [allSections, search, statusFilter, sectionSemesterFilter, sectionYearFilter, facultyFilter, departmentFilter, courseFilter, teacherFilter, cohortFilter, rosterFilter, sort]);
   const rows = tab === 'courses' ? courseRows : sectionRows;
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   const visible = rows.slice((page - 1) * pageSize, page * pageSize);
@@ -127,10 +135,6 @@ export const CoursesAndSectionsPage: React.FC = () => {
   const toggleSort = (key: string) => setSort((current) => ({ key, asc: current.key === key ? !current.asc : true }));
   const selectTab = (nextTab: Tab) => {
     setTab(nextTab); setSearch(''); setStatusFilter('');
-    if (nextTab === 'offerings') {
-      setSemesterFilter(String(selectedTerm.semester));
-      setYearFilter(String(selectedTerm.academicYear));
-    }
     setFacultyFilter(''); setDepartmentFilter(''); setCourseFilter(''); setTeacherFilter(''); setCohortFilter(''); setRosterFilter(''); setSectionMenu(null);
     setSort({ key: 'code', asc: true }); setPage(1);
   };
@@ -143,7 +147,7 @@ export const CoursesAndSectionsPage: React.FC = () => {
   };
   const openSection = (located?: { course: Course; section?: Section }, preferredCourseId?: string) => {
     if (!located?.section) {
-      setOpening({ courseId: located?.course.id || preferredCourseId });
+      setOpening({ courseId: located?.course.id || preferredCourseId, term: located && tab === 'offerings' ? selectedTerm : currentPeriod });
       return;
     }
     const { course, section } = located;
@@ -162,11 +166,21 @@ export const CoursesAndSectionsPage: React.FC = () => {
   const actionIcon = (title: string, Icon: React.ElementType, action: () => void, disabled = false) => <button type="button" title={title} aria-label={title} disabled={disabled} onClick={action} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-30"><Icon className="h-4 w-4" /></button>;
 
   return <div className="min-w-0 space-y-5 text-left">
-    <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-      <div><div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm"><BookOpen className="h-4 w-4" /></span><h1 className="text-xl font-bold text-slate-950">จัดการรายวิชาและตอนเรียน</h1></div><p className="mt-1 text-xs text-slate-500">เพิ่มและจัดการข้อมูลรายวิชา ตอนเรียน ภาคการศึกษา ปีการศึกษา สาขาวิชา รหัส และอาจารย์ผู้สอน</p></div>
-      <div className="flex flex-wrap gap-2"><button onClick={() => openCourse()} className={`${buttonClass} border border-blue-200 bg-white text-blue-700`}><Plus className="h-4 w-4" />เพิ่มรายวิชา</button><button onClick={() => openSection(undefined, courseFilter)} disabled={!courses.some((course) => course.status === 'active')} className={`${buttonClass} bg-blue-600 text-white`}><BookPlus className="h-4 w-4" />เปิดตอนเรียนใหม่</button></div>
+    <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700"><BookOpen className="h-5 w-5" aria-hidden="true" /></span>
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold text-slate-950 sm:text-2xl">จัดการรายวิชาและตอนเรียน</h1>
+          <p className="mt-0.5 text-xs text-slate-600">จัดการรายวิชา ตอนเรียน ภาคการศึกษา กลุ่มเรียน และอาจารย์ผู้สอน</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setTeachingImport(true)} className={`${buttonClass} border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100`}><Upload className="h-4 w-4 shrink-0" aria-hidden="true" />นำเข้าแผนเปิดสอน (.csv / .xlsx)</button>
+        <button type="button" onClick={() => openCourse()} className={`${buttonClass} border border-slate-200 bg-white text-slate-800 hover:bg-slate-50`}><Plus className="h-4 w-4 shrink-0" aria-hidden="true" />เพิ่มรายวิชา</button>
+        <button type="button" onClick={() => openSection(undefined, courseFilter)} disabled={!courses.some((course) => course.status === 'active')} className={`${buttonClass} border border-blue-600 bg-blue-600 text-white hover:bg-blue-700`}><Plus className="h-4 w-4 shrink-0" aria-hidden="true" />เปิดตอนเรียนใหม่</button>
+      </div>
     </header>
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{metrics.map(({ label, value, icon: Icon, color }) => <article key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{label}</span><Icon className={`h-4 w-4 ${color}`} /></div><div className="mt-2 flex flex-wrap items-baseline gap-2"><strong className={`text-2xl ${color}`}>{value}</strong>{label !== 'รายวิชาทั้งหมด' && <span className="text-[10px] text-slate-500">{termLabel}</span>}</div></article>)}</div>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{metrics.map(({ label, value, icon: Icon, color }) => <article key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2 text-xs text-slate-500"><span>{label}</span><Icon className={`h-4 w-4 ${color}`} /></div><div className="mt-2 flex flex-wrap items-baseline gap-2"><strong className={`font-mono text-2xl font-semibold tabular-nums ${color}`}>{value}</strong>{label !== 'รายวิชาทั้งหมด' && <span className="text-caption text-slate-500">{termLabel}</span>}</div></article>)}</div>
     <div role="tablist" aria-label="การจัดการรายวิชา" className="flex flex-wrap border-b border-slate-200">
       {([{ id: 'courses', label: 'รายวิชาทั้งหมด' }, { id: 'offerings', label: 'รายวิชาที่เปิดสอน' }, { id: 'sections', label: 'ตอนเรียน' }] as const).map(({ id, label }) =>
         <button key={id} role="tab" aria-selected={tab === id} onClick={() => selectTab(id)} className={`border-b-2 px-4 py-3 text-xs font-semibold ${tab === id ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{label}</button>)}
@@ -175,8 +189,6 @@ export const CoursesAndSectionsPage: React.FC = () => {
       <div className="flex flex-wrap items-end gap-3">
         <AcademicYearSelect years={sectionYears} value={selectedTerm.academicYear} onChange={setYearFilter} />
         <SemesterSelect value={selectedTerm.semester} onChange={(value) => setSemesterFilter(String(value))} />
-        <button type="button" onClick={() => { setYearSetting({ current: String(currentYear), planning: planningAcademicYear?.toString() || '' }); setError(''); }} className={`${buttonClass} border border-slate-200`}>ตั้งปีการศึกษา</button>
-        <button type="button" onClick={() => { setPlanCourseId(''); setError(''); }} className={`${buttonClass} bg-blue-600 text-white`}><Plus className="h-4 w-4" />เพิ่มแผนเปิดสอน</button>
       </div>
       <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full min-w-[650px] text-left text-xs">
         <thead className="bg-slate-50"><tr>{['รหัสวิชา / ชื่อวิชา', 'สถานะการเปิดสอน', 'ตอนเรียนที่เปิดใช้งาน', 'อาจารย์ผู้สอน', 'การจัดรายชื่อ', 'การจัดการ'].map((label) => <th key={label} className="p-3">{label}</th>)}</tr></thead>
@@ -187,8 +199,8 @@ export const CoursesAndSectionsPage: React.FC = () => {
           <td className="p-3">{assignedTeacherIds.length} ท่าน<span className="block max-w-60 text-slate-500">{assignedTeacherIds.map((id) => teachers.find((teacher) => teacher.id === id)?.fullName).filter(Boolean).join(', ')}</span></td>
           <td className="p-3"><span>จัดรายชื่อแล้ว {configuredRosters}/{sections.length} ตอนเรียน</span><span className="block text-slate-500">ยังไม่ได้จัดรายชื่อ {sections.length - configuredRosters} ตอนเรียน</span></td>
           <td className="p-3"><div className="flex flex-wrap gap-1">
-            <button type="button" onClick={() => { selectTab('sections'); setCourseFilter(course.id); }} className={`${buttonClass} border border-slate-200`}>ดูตอนเรียน</button>
-            <button type="button" onClick={() => openSection({ course })} disabled={course.status !== 'active'} className={`${buttonClass} text-blue-700`}>เพิ่มตอนเรียน</button>
+            <button type="button" onClick={() => { selectTab('sections'); setCourseFilter(course.id); setYearFilter(String(selectedTerm.academicYear)); setSemesterFilter(String(selectedTerm.semester)); }} className={`${buttonClass} border border-slate-200`}>ดูตอนเรียน</button>
+            <button type="button" onClick={() => openSection({ course })} disabled={course.status !== 'active' || selectedTerm.academicYear > currentYear} className={`${buttonClass} text-blue-700`}>เพิ่มตอนเรียน</button>
             {planned && !sections.length && <button type="button" onClick={() => { setCancelPlanId(course.id); setError(''); }} className={`${buttonClass} text-red-700`}>ลบแผน</button>}
           </div></td>
         </tr>)}{!offerings.length && <tr><td colSpan={6} className="p-8 text-center text-slate-500">ยังไม่มีรายวิชาที่เปิดสอนในภาคนี้</td></tr>}</tbody>
@@ -198,12 +210,11 @@ export const CoursesAndSectionsPage: React.FC = () => {
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <label className="relative min-w-56 flex-1"><span className="sr-only">ค้นหา</span><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} className={`${inputClass} pl-9`} placeholder="ค้นหาด้วยรหัสวิชา หรือชื่อวิชา..." /></label>
         {tab === 'courses' && <button type="button" onClick={() => setCourseImportOpen(true)} className={`${buttonClass} shrink-0 border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100`}><Upload className="h-4 w-4" />นำเข้ารายวิชา</button>}
-        <button type="button" onClick={() => tab === 'courses' ? openCourse() : openSection(undefined, courseFilter)} className={`${buttonClass} shrink-0 bg-blue-600 text-white`}><Plus className="h-4 w-4" />{tab === 'courses' ? 'เพิ่มรายวิชา' : 'เปิดตอนเรียนใหม่'}</button>
       </div>
       <div className="flex flex-wrap items-center gap-2.5"><span className="inline-flex items-center gap-1 text-xs font-medium text-slate-400"><Filter className="h-4 w-4" />กรองข้อมูล:</span>
         {tab === 'sections' && <>
-          <AcademicYearSelect years={sectionYears} value={yearFilter} onChange={setYearFilter} allowAll />
-          <SemesterSelect value={semesterFilter} onChange={(value) => setSemesterFilter(String(value))} allowAll />
+          <AcademicYearSelect years={sectionYears} value={sectionYearFilter} onChange={setYearFilter} allowAll />
+          <SemesterSelect value={sectionSemesterFilter} onChange={(value) => setSemesterFilter(String(value))} allowAll />
           <select aria-label="สถานะการจัดรายชื่อ" value={rosterFilter} onChange={(event) => setRosterFilter(event.target.value)} className={`${inputClass} sm:w-auto`}>
             <option value="">ทุกสถานะการจัดรายชื่อ</option><option value="pending">ยังไม่ได้จัดรายชื่อ</option><option value="configured">จัดรายชื่อแล้ว</option>
           </select>
@@ -231,6 +242,7 @@ export const CoursesAndSectionsPage: React.FC = () => {
               { label: 'ดูรายละเอียด', icon: Eye, run: () => setDetail({ type: 'sections', course, section }) },
               { label: 'แก้ไข', icon: Pencil, run: () => openSection({ course, section }) },
               { label: 'จัดการรายชื่อนักศึกษา', icon: Users, run: () => setRosterEditor({ course, section }) },
+              { label: 'นำเข้ารายชื่อเข้าตอนเรียน', icon: Upload, run: () => setRosterImport({ course, section }) },
               { label: 'ลบ', icon: Trash2, destructive: true, run: () => setConfirm({ type: 'sections', action: 'delete', course, section }) },
             ]} /></div></td></tr>;
         })}{!visible.length && <tr><td colSpan={tab === 'courses' ? 8 : 9} className="px-4 py-14 text-center text-slate-400">{tab === 'courses' ? 'ไม่พบรายวิชาที่ตรงกับเงื่อนไข' : 'ไม่พบตอนเรียนที่ตรงกับเงื่อนไข'}</td></tr>}</tbody></table></div>
@@ -238,24 +250,6 @@ export const CoursesAndSectionsPage: React.FC = () => {
     </section>
 
     </>}
-    <Modal isOpen={planCourseId !== null} onClose={() => setPlanCourseId(null)} title="เพิ่มแผนเปิดสอน">
-      <form className="space-y-4" onSubmit={(event) => {
-        event.preventDefault();
-        if (!planCourseId) return;
-        const result = saveCoursePlan(planCourseId, selectedTerm, 'add');
-        if (result.success) setPlanCourseId(null);
-        else setError(result.error || 'บันทึกแผนไม่สำเร็จ');
-      }}>
-        <p className="text-sm text-slate-600">ปีการศึกษาและภาคที่เลือก · {termLabel}</p>
-        <label className="block text-xs font-semibold">รายวิชา<select aria-label="รายวิชา" value={planCourseId || ''} onChange={(event) => setPlanCourseId(event.target.value)} className={`${inputClass} mt-1`}>
-          <option value="">เลือกรายวิชา</option>
-          {courses.filter((course) => course.status === 'active' && !offerings.some((row) => row.course.id === course.id)).map((course) =>
-            <option key={course.id} value={course.id}>{course.courseCode} · {course.courseName}</option>)}
-        </select></label>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <div className="flex justify-end"><button disabled={!planCourseId} className={`${buttonClass} bg-blue-600 text-white`}>บันทึกแผนเปิดสอน</button></div>
-      </form>
-    </Modal>
     <Modal isOpen={Boolean(cancelPlanId)} onClose={() => setCancelPlanId(null)} title="ยืนยันลบแผนเปิดสอน">
       <div className="space-y-3 text-sm">
         <p>ลบแผนเปิดสอน {courses.find((course) => course.id === cancelPlanId)?.courseCode} ในภาค {termLabel} หรือไม่?</p>
@@ -281,26 +275,10 @@ export const CoursesAndSectionsPage: React.FC = () => {
       <div className="flex justify-end gap-2 border-t pt-3"><button type="button" onClick={() => setCourseEditor(null)} className={`${buttonClass} bg-slate-100 text-slate-600`}>ยกเลิก</button><button className={`${buttonClass} bg-blue-600 text-white`}><Check className="h-4 w-4" />บันทึกรายวิชา</button></div>
     </form></Modal>
 
-    {opening && <TeachingAssignmentDialog term={selectedTerm} years={sectionYears} preferredCourseId={opening.courseId} onClose={() => setOpening(null)} />}
+    {opening && <TeachingAssignmentDialog term={opening.term} years={creatableYears} preferredCourseId={opening.courseId} onClose={() => setOpening(null)} />}
     {rosterEditor && <SectionRosterDialog {...rosterEditor} onClose={() => setRosterEditor(null)} />}
-    {yearSetting !== null && <Modal isOpen title="ตั้งปีการศึกษา" onClose={() => setYearSetting(null)}>
-      <form className="space-y-3" onSubmit={(event) => {
-        event.preventDefault();
-        const result = saveAcademicPeriodSettings(Number(yearSetting.current), yearSetting.planning ? Number(yearSetting.planning) : null);
-        if (result.success) setYearSetting(null);
-        else setError(result.error || 'บันทึกปีการศึกษาไม่สำเร็จ');
-      }}>
-        <p className="text-sm text-slate-600">ใช้คำนวณชั้นปีของนักศึกษา ส่วนปีที่เลือกดูในแผนเปิดสอนเป็นตัวกรองแยกกัน</p>
-        <label className="block text-sm font-semibold">ปีการศึกษาปัจจุบัน (พ.ศ.)
-          <input required type="number" min={2500} max={9998} value={yearSetting.current} onChange={(event) => setYearSetting({ ...yearSetting, current: event.target.value })} className={`${inputClass} mt-1`} />
-        </label>
-        <label className="block text-sm font-semibold">ปีที่เปิดให้วางแผนเพิ่มเติม (ถ้ามี)
-          <input type="number" min={Number(yearSetting.current) + 1} max={9999} value={yearSetting.planning} onChange={(event) => setYearSetting({ ...yearSetting, planning: event.target.value })} className={`${inputClass} mt-1`} />
-        </label>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <div className="flex justify-end gap-2"><button type="button" className={buttonClass} onClick={() => setYearSetting(null)}>ยกเลิก</button><button className={`${buttonClass} bg-blue-600 text-white`}>บันทึกปีการศึกษา</button></div>
-      </form>
-    </Modal>}
+    {rosterImport && <SectionRosterImportDialog {...rosterImport} onClose={() => setRosterImport(null)} />}
+    {teachingImport && <TeachingImportDialog term={currentPeriod} years={creatableYears} onClose={() => setTeachingImport(false)} />}
     <Modal isOpen={Boolean(sectionEditor)} onClose={() => setSectionEditor(null)} title="แก้ไขตอนเรียน" maxWidth="wide"><form className="space-y-4" onSubmit={(event) => { event.preventDefault(); const result = saveSectionRecord(sectionForm, editorSectionId); if (result.success) setSectionEditor(null); else setError(result.error || ''); }}>
       <label className="block text-xs font-semibold text-slate-700">รายวิชา (Course) <span className="text-red-500">*</span><select value={sectionForm.courseId} onChange={(event) => { setSectionForm({ ...sectionForm, courseId: event.target.value, cohorts: [] }); }} className={`${inputClass} mt-1`}><option value="">เลือกรายวิชา</option>{courses.filter((course) => course.status === 'active' || course.id === editorCourseId).map((course) => <option key={course.id} value={course.id}>{course.courseCode} - {course.courseName}</option>)}</select></label>
       <div className="grid gap-3 md:grid-cols-3">

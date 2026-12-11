@@ -2,10 +2,13 @@ import { expect, test } from '@playwright/test';
 import { installFixture, readStored } from './fixtures';
 
 test('Teacher wizard distinguishes same-number Sections and stores the chosen stable ID in a draft', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-01-15T05:00:00Z'));
   await installFixture(page);
   await page.goto('/');
   await page.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
   await page.getByRole('navigation', { name: 'เมนูอาจารย์ผู้สอน' }).getByRole('button', { name: 'จัดการสอบ' }).click();
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
   for (const hiddenName of ['E2E_UNAUTHORIZED_UNIQUE', 'E2E_UNRESOLVED_AMBIGUOUS', 'E2E_UNRESOLVED_MISSING']) {
     await expect(page.getByRole('row').filter({ hasText: hiddenName })).toHaveCount(0);
   }
@@ -15,8 +18,9 @@ test('Teacher wizard distinguishes same-number Sections and stores the chosen st
   await expect(page.getByLabel('รายวิชา *').locator('option', { hasText: 'QA998' })).toHaveCount(0);
   const sectionSelect = page.getByLabel('Section *');
   const options = await sectionSelect.locator('option').allTextContents();
-  expect(options).toContain('ตอนเรียน 1 | ภาคเรียนที่ 1 / ปีการศึกษา 2569');
-  expect(options).toContain('ตอนเรียน 1 | ภาคเรียนที่ 2 / ปีการศึกษา 2568');
+  expect(options).toEqual(['เลือก Section', 'ตอนเรียน 1']);
+  await expect(sectionSelect.locator('option[value="fixture-section-period-2"]')).toHaveCount(1);
+  await expect(page.getByText('ภาคเรียนที่ 2 · ปีการศึกษา 2568')).toBeVisible();
   expect(options.every((option) => !option.includes(' ? '))).toBe(true);
   await sectionSelect.selectOption('fixture-section-period-2');
   await page.getByRole('button', { name: 'บันทึกร่าง' }).click();
@@ -28,6 +32,7 @@ test('Teacher wizard distinguishes same-number Sections and stores the chosen st
 
 test('Teacher creates a canonical Exam through the six-step Wizard', async ({ page }) => {
   test.setTimeout(60_000);
+  await page.clock.setFixedTime(new Date('2026-01-15T05:00:00Z'));
   await installFixture(page);
   await page.goto('/');
   await page.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
@@ -40,7 +45,7 @@ test('Teacher creates a canonical Exam through the six-step Wizard', async ({ pa
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await expect(page.getByRole('heading', { name: 'วันเวลาและห้องสอบ' })).toBeVisible();
   await page.getByLabel('วันที่สอบ *').fill('2030-01-15');
-  await page.getByRole('button', { name: /B4-01B ชั้น 4/ }).click();
+  await page.getByLabel('ห้องสอบ *').selectOption({ label: (await page.getByRole('option', { name: /B4-01B — พร้อมสอบ/ }).textContent())!.trim() });
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await expect(page.getByRole('heading', { name: 'รูปแบบการสอบ' })).toBeVisible();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
@@ -55,10 +60,14 @@ test('Teacher creates a canonical Exam through the six-step Wizard', async ({ pa
   const created = after.find((exam) => !before.some((old) => old.id === exam.id));
   expect(created?.courseId).toBe('crs_0001');
   expect(created?.sectionId).toBe('fixture-section-period-2');
+  await page.clock.setFixedTime(new Date('2026-12-05T05:00:00Z'));
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
   const row = page.getByRole('row').filter({ hasText: '2030-01-15' });
   await row.getByRole('button', { name: /แก้ไข/ }).click();
   await expect(page.getByRole('heading', { name: 'แก้ไขการสอบ' })).toBeVisible();
   await expect(page.getByLabel('Section *')).toHaveValue('fixture-section-period-2');
+  await expect(page.getByText('ภาคเรียนที่ 2 · ปีการศึกษา 2568')).toBeVisible();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await page.getByRole('button', { name: 'ถัดไป' }).click();
   await page.getByRole('button', { name: 'ถัดไป' }).click();

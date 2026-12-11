@@ -174,8 +174,8 @@ export const migrateAcademicState = (raw: unknown): AcademicState => {
       const storedYear = legacy.yearLevels?.find((year) => year.id === record.yearLevelId);
       const majorId = record.majorId || record.programId || staticPath?.program.id || '';
       const admissionYear = record.admissionYear ?? storedYear?.admissionYear ??
-        (storedYear?.level ? academicSettings.currentAcademicYear - storedYear.level + 1 : undefined) ??
-        (staticPath?.group.yearLevel ? academicSettings.currentAcademicYear - staticPath.group.yearLevel + 1 : 0);
+        (storedYear?.level ? initialAcademicYear - storedYear.level + 1 : undefined) ??
+        (staticPath?.group.yearLevel ? initialAcademicYear - staticPath.group.yearLevel + 1 : 0);
       const sourceCode = (record.code || staticPath?.group.code || '').trim().toUpperCase();
       const sequence = record.sequence || classGroupSequenceFromCode(sourceCode) || classGroupSequenceFromCode(staticPath?.group.code) ||
         sourceGroups.slice(0, recordIndex).filter((item) => (item.majorId || item.programId) === majorId &&
@@ -230,6 +230,15 @@ export const isAcademicPathActive = (state: AcademicState, tier: AcademicTier, i
   return required.every((record) => record?.status === 'active');
 };
 
+export function matchesAcademicHierarchy(
+  path: ReturnType<typeof academicPath> | undefined,
+  { facultyId, departmentId, majorId }: { facultyId: string; departmentId: string; majorId: string },
+) {
+  return (!facultyId || path?.faculty?.id === facultyId)
+    && (!departmentId || path?.department?.id === departmentId)
+    && (!majorId || path?.major?.id === majorId);
+}
+
 export interface AcademicCohort {
   majorId: string;
   admissionYear: number;
@@ -250,8 +259,8 @@ export const legacyGroupToCohort = (
   const staticPath = findAcademicPathByGroup(resolvedId);
   const majorId = storedGroup?.programId || staticPath?.program.id;
   const admissionYear = storedGroup?.admissionYear ?? storedYear?.admissionYear ??
-    (storedYear?.level ? academicSettings.currentAcademicYear - storedYear.level + 1 : undefined) ??
-    (staticPath?.group.yearLevel ? academicSettings.currentAcademicYear - staticPath.group.yearLevel + 1 : undefined);
+    (storedYear?.level ? initialAcademicYear - storedYear.level + 1 : undefined) ??
+    (staticPath?.group.yearLevel ? initialAcademicYear - staticPath.group.yearLevel + 1 : undefined);
   if (!majorId || !state.majors.some((major) => major.id === majorId) || !admissionYear) return undefined;
   return { majorId, admissionYear };
 };

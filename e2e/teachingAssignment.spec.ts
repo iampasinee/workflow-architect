@@ -14,9 +14,8 @@ async function launchFor(page: Page, code: string) {
   return openingDialog(page);
 }
 async function previewOne(dialog: Locator) {
-  await advanceOpening(dialog);
   await selectPrimaryTeacher(dialog);
-  for (let step = 0; step < 4; step++) await advanceOpening(dialog);
+  for (let step = 0; step < 2; step++) await advanceOpening(dialog);
 }
 
 test('FA-05–12,17,19 searchable Teacher and multi-course batch previews per-Section options and saves atomically', async ({ page }) => {
@@ -34,7 +33,7 @@ test('FA-05–12,17,19 searchable Teacher and multi-course batch previews per-Se
   await page.getByRole('button', { name: 'เปิดตอนเรียนใหม่', exact: true }).click();
   const dialog = openingDialog(page);
   await expect(dialog.getByLabel('ปีการศึกษา')).toHaveValue('2569');
-  await advanceOpening(dialog);
+  await dialog.getByLabel('ภาคการศึกษา').selectOption('1');
   await dialog.getByLabel('ค้นหาอาจารย์ผู้สอนหลัก').fill('anucha.w@');
   await expect(dialog.getByRole('radio')).toHaveCount(1);
   await dialog.getByRole('radio', { name: /Anucha/ }).check();
@@ -46,22 +45,21 @@ test('FA-05–12,17,19 searchable Teacher and multi-course batch previews per-Se
   await dialog.getByRole('button', { name: 'เพิ่มรายวิชา QA999' }).click();
   await dialog.getByRole('button', { name: 'นำรายวิชา QA999 ออก' }).click();
   await dialog.getByRole('button', { name: 'เพิ่มรายวิชา QA999' }).click();
-  await advanceOpening(dialog);
   await dialog.getByLabel('จำนวนตอนเรียนใหม่ CS301').fill('2');
   await expect(dialog.getByLabel('หมายเลขตอนเรียน CS301 รายการ 1')).toHaveValue('3');
   await expect(dialog.getByLabel('หมายเลขตอนเรียน CS301 รายการ 2')).toHaveValue('4');
   await expect(dialog.getByLabel('หมายเลขตอนเรียน QA999 รายการ 1')).toHaveValue('1');
-  await dialog.getByLabel('หมายเลขตอนเรียน CS301 รายการ 2').fill('7');
-  await advanceOpening(dialog);
-  const source = dialog.getByRole('group', { name: /^CS301/ });
+  await expect(dialog.getByLabel('หมายเลขตอนเรียน CS301 รายการ 2')).toHaveAttribute('readonly', '');
+  const source = dialog.getByRole('rowgroup', { name: /^CS301/ });
+  await source.getByText('ผู้สอนร่วมทุกตอนเรียน', { exact: true }).click();
   const global = source.getByRole('group', { name: 'อาจารย์ผู้สอนร่วมทุกตอนเรียน', exact: true });
   await global.getByLabel('ค้นหาอาจารย์ผู้สอนร่วมทุกตอนเรียน').fill('Kanchana');
   await expect(global.getByRole('checkbox', { name: /Anucha/ })).toHaveCount(0);
   await global.getByRole('checkbox', { name: /Kanchana/ }).check();
   await source.getByRole('button', { name: 'ใช้กับทุกตอนเรียนของวิชานี้' }).click();
-  await source.getByText('ตอนเรียนที่ 7 · ผู้สอนร่วม 1 คน', { exact: true }).click();
-  await source.getByRole('group', { name: 'อาจารย์ผู้สอนร่วม ตอนเรียนที่ 7', exact: true }).getByRole('checkbox', { name: /Kanchana/ }).uncheck();
-  await dialog.screenshot({ path: test.info().outputPath('co-teacher-configuration.png') });
+  await source.getByText('ตอนเรียนที่ 4 · ผู้สอนร่วม 1 คน', { exact: true }).click();
+  await source.getByRole('group', { name: 'อาจารย์ผู้สอนร่วม ตอนเรียนที่ 4', exact: true }).getByRole('checkbox', { name: /Kanchana/ }).uncheck();
+  await dialog.screenshot({ path: test.info().outputPath('assignment-table.png') });
   await advanceOpening(dialog);
   await expect(dialog.getByText('2 รายวิชา · 3 ตอนเรียนใหม่')).toBeVisible();
   await expect(dialog.getByText(/ผู้สอนร่วม · Dr. Kanchana/)).toHaveCount(1);
@@ -75,7 +73,7 @@ test('FA-05–12,17,19 searchable Teacher and multi-course batch previews per-Se
   const newSections = after.flatMap((course) => course.sections).filter((section) => section.id?.startsWith('sec_'));
   expect(newSections.map(({ sectionNumber, primaryTeacherId, coTeacherIds, cohorts, rosterStatus }) =>
     [sectionNumber, primaryTeacherId, coTeacherIds, cohorts, rosterStatus])).toEqual([
-    [3, 'tch_0001', ['tch_0002'], [], 'pending'], [7, 'tch_0001', [], [], 'pending'], [1, 'tch_0001', [], [], 'pending'],
+    [3, 'tch_0001', ['tch_0002'], [], 'pending'], [4, 'tch_0001', [], [], 'pending'], [1, 'tch_0001', [], [], 'pending'],
   ]);
   expect(new Set(newSections.map((section) => section.id)).size).toBe(3);
   expect(after.length).toBe(before.length);
@@ -89,6 +87,7 @@ test('FA-05–12,17,19 searchable Teacher and multi-course batch previews per-Se
   await adminCatalog(page);
   expect(await readStored(page, catalogKey)).toEqual(after);
   await page.getByRole('tab', { name: 'รายวิชาที่เปิดสอน' }).click();
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('1');
   await expect(courseRow(page, 'CS301')).toContainText('2 ท่าน');
   await expect(courseRow(page, 'CS301')).toContainText('จัดรายชื่อแล้ว 2/4 ตอนเรียน');
   await expect(courseRow(page, 'QA999')).toContainText('ยังไม่ได้จัดรายชื่อ 1 ตอนเรียน');
@@ -128,7 +127,10 @@ test('FA-13–16,18,19 pending roster grants no Student exam, then deferred matc
   await expect(row).toContainText('ยังไม่ได้จัดรายชื่อ');
   await expect(row).toContainText('0 คน');
   await openSectionRowAction(page, row, 'จัดการรายชื่อนักศึกษา');
-  const roster = page.getByRole('dialog', { name: 'จัดการรายชื่อนักศึกษา' });
+  const rosterHome = page.getByRole('dialog', { name: 'จัดการรายชื่อนักศึกษา' });
+  await expect(rosterHome.getByText('ยังไม่มีนักศึกษาในตอนเรียน')).toBeVisible();
+  await rosterHome.getByRole('button', { name: 'จัดการกลุ่มและข้อยกเว้นเดิม' }).click();
+  const roster = page.getByRole('dialog', { name: 'จัดการกลุ่มและข้อยกเว้นเดิม' });
   await expect(roster.getByText(/ยังไม่มีผู้มีสิทธิ์สอบ/)).toBeVisible();
   await roster.getByRole('button', { name: 'บันทึกรายชื่อ' }).click();
   await expect(row).toHaveCount(0);
@@ -136,6 +138,7 @@ test('FA-13–16,18,19 pending roster grants no Student exam, then deferred matc
   await expect(row).toContainText('จัดรายชื่อแล้ว');
   await expect(row).toContainText('0 คน');
   await openSectionRowAction(page, row, 'จัดการรายชื่อนักศึกษา');
+  await rosterHome.getByRole('button', { name: 'จัดการกลุ่มและข้อยกเว้นเดิม' }).click();
   await roster.getByRole('checkbox', { name: 'INET-DE-RA', exact: true }).check();
   await roster.screenshot({ path: test.info().outputPath('deferred-roster.png') });
   await roster.getByRole('button', { name: 'บันทึกรายชื่อ' }).click();
@@ -147,53 +150,53 @@ test('FA-13–16,18,19 pending roster grants no Student exam, then deferred matc
   expect((await readStored<ExamSession[]>(page, 'securelab_exams')).find((item) => item.id === exam.id)?.sectionId).toBe(sectionId);
 });
 
-test('FA-03–04 canonical academic year persists independently from browsing and the device calendar', async ({ page }) => {
+test('automatic calendar crosses Bangkok boundaries, keeps an open draft and historical filters, and ignores legacy settings', async ({ page }) => {
+  test.setTimeout(65_000);
   const seeded = fixtureCourses();
   seeded[0].plannedTerms = [{ academicYear: 2555, semester: 2 }, { academicYear: 2574, semester: 'summer' }];
   await page.addInitScript((records) => {
     if (!localStorage.getItem('securelab_courses')) localStorage.setItem('securelab_courses', JSON.stringify(records));
+    localStorage.setItem('securelab_current_academic_year', '2551');
+    localStorage.setItem('securelab_planning_academic_year', '2590');
   }, seeded);
-  await page.clock.setSystemTime(new Date('2034-01-01T05:00:00+07:00'));
+  await page.clock.install({ time: new Date('2026-11-30T16:00:00Z') });
   await adminCatalog(page);
   await page.getByRole('tab', { name: 'รายวิชาที่เปิดสอน' }).click();
   const years = page.getByLabel('ปีการศึกษา', { exact: true });
   const semesters = page.getByLabel('ภาคการศึกษา', { exact: true });
   await expect(years).toHaveValue('2569');
-  for (const year of [2555, 2568, 2569, 2570, 2574]) await expect(years.locator(`option[value="${year}"]`)).toHaveCount(1);
+  await expect(semesters).toHaveValue('1');
+  for (const year of [2555, 2568, 2569, 2574]) await expect(years.locator(`option[value="${year}"]`)).toHaveCount(1);
+  for (const year of [2570, 2590]) await expect(years.locator(`option[value="${year}"]`)).toHaveCount(0);
   await expect(semesters.getByRole('option')).toHaveText(['ภาคเรียนที่ 1', 'ภาคเรียนที่ 2', 'ภาคฤดูร้อน']);
+  await expect(page.getByRole('button', { name: 'ตั้งปีการศึกษา', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'เพิ่มแผนเปิดสอน', exact: true })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('after-period-controls.png') });
+  await page.getByRole('button', { name: 'เปิดตอนเรียนใหม่', exact: true }).click();
+  const draft = openingDialog(page);
+  await expect(draft.getByText('ขั้นที่ 1 จาก 3')).toBeVisible();
+  await expect(draft.getByLabel('ภาคการศึกษา')).toHaveValue('1');
+  await page.clock.setSystemTime(new Date('2026-11-30T16:59:58Z'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.clock.runFor(2500);
+  await expect(draft.getByLabel('ภาคการศึกษา')).toHaveValue('1');
+  await draft.getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(semesters).toHaveValue('2');
   await years.selectOption('2574');
-  await semesters.selectOption('2');
-  await expect(courseRow(page, 'CS301')).toHaveCount(0);
   await semesters.selectOption('summer');
   await expect(courseRow(page, 'CS301')).toContainText('วางแผนเปิดสอน');
-  expect(await readStored(page, yearKey)).toBeNull();
-  await page.getByRole('button', { name: 'ตั้งปีการศึกษา', exact: true }).click();
-  const setting = page.getByRole('dialog', { name: 'ตั้งปีการศึกษา', exact: true });
-  await expect(setting.getByLabel(/^ปีการศึกษาปัจจุบัน/)).toHaveValue('2569');
-  await setting.getByLabel(/^ปีการศึกษาปัจจุบัน/).fill('2570');
-  await setting.getByLabel(/^ปีที่เปิดให้วางแผนเพิ่มเติม/).fill('2576');
-  await setting.getByRole('button', { name: 'บันทึกปีการศึกษา' }).click();
-  await expect(setting).toBeHidden();
-  await expect(years).toHaveValue('2574');
-  await expect(years.locator('option[value="2571"]')).toHaveCount(1);
-  await expect(years.locator('option[value="2576"]')).toHaveCount(1);
+  await expect(courseRow(page, 'CS301').getByRole('button', { name: 'เพิ่มตอนเรียน' })).toBeDisabled();
+  await years.selectOption('2555');
+  await page.clock.setSystemTime(new Date('2027-05-31T16:59:58Z'));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.clock.runFor(2500);
+  await expect(years).toHaveValue('2555');
+  await expect(years.locator('option[value="2570"]')).toHaveCount(1);
   await adminCatalog(page);
   await page.getByRole('tab', { name: 'รายวิชาที่เปิดสอน' }).click();
-  await expect(page.getByLabel('ปีการศึกษา', { exact: true })).toHaveValue('2570');
-  expect(await readStored(page, yearKey)).toBe(2570);
-  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('2576');
-  await page.getByRole('button', { name: 'เปิดตอนเรียนใหม่', exact: true }).click();
-  const future = openingDialog(page);
-  await expect(future.getByLabel('ปีการศึกษา')).toHaveValue('2576');
-  await advanceOpening(future);
-  await selectPrimaryTeacher(future);
-  await advanceOpening(future);
-  await future.getByRole('button', { name: 'เพิ่มรายวิชา QA999' }).click();
-  for (let step = 0; step < 3; step++) await advanceOpening(future);
-  await future.getByRole('button', { name: 'ยืนยันเปิด 1 ตอนเรียน' }).click();
-  await expect(future).toBeHidden();
-  expect((await readStored<Course[]>(page, catalogKey)).find((course) => course.courseCode === 'QA999')?.sections[0]).toMatchObject({ academicYear: 2576, rosterStatus: 'pending' });
-  expect(await readStored(page, yearKey)).toBe(2570);
+  await expect(years).toHaveValue('2570');
+  await expect(semesters).toHaveValue('1');
+  expect(await readStored(page, yearKey)).toBe(2551);
 });
 
 test('FA-01/02 import into Faculty without Departments and reject the same code under another Faculty', async ({ page }) => {
@@ -245,12 +248,9 @@ test('FA-20 teaching batch rejects stale preview and persistence failure without
   await page.evaluate((records) => localStorage.setItem('securelab_courses', JSON.stringify(records)), before);
   await adminCatalog(page);
   const retry = await launchFor(page, 'QA999');
-  await advanceOpening(retry);
   await selectPrimaryTeacher(retry);
   await advanceOpening(retry);
-  await advanceOpening(retry);
   await retry.getByLabel('จำนวนตอนเรียนใหม่ QA999').fill('2');
-  await advanceOpening(retry);
   await advanceOpening(retry);
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem;
@@ -263,4 +263,55 @@ test('FA-20 teaching batch rejects stale preview and persistence failure without
   await expect(retry.getByRole('alert')).toContainText('ยังยืนยันการบันทึกไม่ได้');
   await expect(retry).toBeVisible();
   expect(await readStored(page, catalogKey)).toEqual(before);
+});
+
+test('read-only Wizard numbers are recalculated only after a stale draft is restored for review', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.clock.setFixedTime(new Date('2026-12-03T04:00:00Z'));
+  await installFixture(page);
+  await adminCatalog(page);
+  const first = await launchFor(page, 'QA999');
+  await previewOne(first);
+  await expect(first.getByText('ตอนเรียนที่ 1', { exact: true })).toBeVisible();
+  const before = await readStored<Course[]>(page, catalogKey);
+  const existing = before[0].sections[0];
+  const next = before.map((course) => course.courseCode === 'QA999' ? {
+    ...course, sections: [{ ...existing, id: 'externally-allocated-section-1', courseId: course.id, sectionNumber: 1, sectionNo: '1',
+      academicYear: 2569, semester: 2, primaryTeacherId: 'tch_0001', coTeacherIds: [], rosterStatus: 'pending', cohorts: [] }],
+  } : course);
+  await page.evaluate((records) => localStorage.setItem('securelab_courses', JSON.stringify(records)), next);
+  await first.getByRole('button', { name: 'ยืนยันเปิด 1 ตอนเรียน' }).click();
+  await expect(first.getByRole('alert')).toContainText('กรุณาโหลดหน้าใหม่');
+  expect(await readStored(page, catalogKey)).toEqual(next);
+  await first.getByRole('button', { name: 'เก็บร่างและโหลดข้อมูลล่าสุด' }).click();
+  await adminCatalog(page);
+  const recovered = await launchFor(page, 'QA999');
+  await expect(recovered.getByText(/คำนวณหมายเลขจากข้อมูลล่าสุดแล้ว/)).toBeVisible();
+  await expect(recovered.getByLabel('หมายเลขตอนเรียน QA999 รายการ 1')).toHaveValue('2');
+  await advanceOpening(recovered);
+  await expect(recovered.getByText('ตอนเรียนที่ 2', { exact: true })).toBeVisible();
+  await recovered.getByRole('button', { name: 'ยืนยันเปิด 1 ตอนเรียน' }).click();
+  await expect(recovered).toBeHidden();
+  expect((await readStored<Course[]>(page, catalogKey)).find((course) => course.courseCode === 'QA999')!.sections.map((section) => section.sectionNumber)).toEqual([1, 2]);
+});
+
+test('the assignment table scrolls horizontally and vertically inside the mobile dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /ผู้ดูแลระบบส่วนกลาง/ }).click();
+  await page.getByRole('button', { name: 'เปิดเมนูผู้ดูแลระบบ', exact: true }).click();
+  await page.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' }).getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
+  const dialog = await launchFor(page, 'CS301');
+  await selectPrimaryTeacher(dialog);
+  await advanceOpening(dialog);
+  await dialog.getByLabel('จำนวนตอนเรียนใหม่ CS301').fill('20');
+  const area = dialog.getByLabel('เลื่อนตารางรายวิชาและตอนเรียน');
+  const scroll = await area.evaluate((element) => ({
+    horizontal: element.scrollWidth > element.clientWidth,
+    vertical: element.scrollHeight > element.clientHeight,
+    pageFits: document.documentElement.scrollWidth <= window.innerWidth,
+  }));
+  expect(scroll).toEqual({ horizontal: true, vertical: true, pageFits: true });
+  await expect(dialog.getByRole('button', { name: /^ถัดไป/ })).toBeVisible();
+  await dialog.screenshot({ path: test.info().outputPath('mobile-assignment-table.png') });
 });

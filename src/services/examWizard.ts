@@ -10,7 +10,13 @@ import type {
   Student,
 } from '../types';
 import { availableExamSeats, layoutsOverlap, validLayout, type ExamLayout } from './examLayout';
-import { studentMatchesSection } from './courseState';
+import { studentMatchesSection, teacherCanManageSection } from './courseState';
+import type { CourseTerm } from '../types/course';
+import { parseCourseSemester } from '../utils/academicPeriod';
+import { scheduledDeadline } from './examTiming';
+import type { QuestionSubmissionRequirement } from '../types/questionSubmission';
+import { getExamQuestionCount, normalizeQuestionRequirements, questionPolicyError } from './questionSubmission';
+export { getExamQuestionCount, normalizeFileExtension } from './questionSubmission';
 
 export interface ExamWizardState {
   courseId: string;
@@ -18,7 +24,9 @@ export interface ExamWizardState {
   sectionNo: string;
   examName: string;
   questionCount: number;
+  questionRequirements?: QuestionSubmissionRequirement[];
   importedStudentIds?: string[];
+  participantMode?: 'all' | 'manual' | 'import';
   layout?: ExamLayout;
   examType: ExamType;
   examDate: string;
@@ -48,7 +56,9 @@ export interface ExamWizardEnvironment {
   students: Student[];
   rooms: Room[];
   examSessions: ExamSession[];
+  roomReservations?: ExamRoomReservation[];
   editingExamId?: string;
+  academicPeriod?: CourseTerm;
 }
 
 export const examDraftStorageKey = 'securelab_teacher_exam_drafts_v1';
@@ -75,10 +85,6 @@ export const wizardExamName = (state: Pick<ExamWizardState, 'examName' | 'examTy
   const suffix = examNameSuffix(state.examType, state.examName);
   return suffix ? `${examTypeLabels[state.examType]} - ${suffix}` : examTypeLabels[state.examType];
 };
-
-// Older exams and drafts used the original two question buttons.
-export const getExamQuestionCount = (count?: number) =>
-  typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? count : 2;
 
 export const policySubStepCount = 4;
 export const initialPolicySubStep = 0;
@@ -184,6 +190,7 @@ export const examWizardStateFromSession = (exam: ExamSession): ExamWizardState =
   sectionNo: exam.sectionNo,
   examName: examNameSuffix(exam.examType || 'other', exam.examName),
   questionCount: getExamQuestionCount(exam.questionCount),
+  questionRequirements: exam.fileRequirements.questionRequirements && structuredClone(exam.fileRequirements.questionRequirements),
   importedStudentIds: exam.importedStudentIds,
   layout: exam.layout,
   examType: exam.examType || 'other',
@@ -204,13 +211,20 @@ export const examWizardStateFromSession = (exam: ExamSession): ExamWizardState =
 export const sectionsForWizardCourse = (courses: Course[], courseId: string) =>
   courses.find((course) => course.id === courseId)?.sections.filter((section) => section.status !== 'inactive') || [];
 
-export const selectWizardCourse = (state: ExamWizardState, courseId: string, courses: Course[]): ExamWizardState => ({
+export const filterWizardCourses = (courses: Course[], teacherId: string, period?: CourseTerm) =>
+  courses.filter((course) => course.status === 'active').map((course) => ({
+    ...course,
+    sections: course.sections.filter((section) => section.status !== 'inactive' && teacherCanManageSection(section, teacherId) &&
+      (!period || (section.academicYear === period.academicYear && parseCourseSemester(String(section.semester)) === period.semester))),
+  })).filter((course) => course.sections.length > 0);
+
+export const selectWizardCourse = (state: ExamWizardState, courseId: string, _courses: Course[]): ExamWizardState => ({
   ...state,
   courseId,
   sectionId: courseId === state.courseId ? state.sectionId : undefined,
-  sectionNo: sectionsForWizardCourse(courses, courseId).some((section) => section.sectionNo === state.sectionNo)
-    ? state.sectionNo
-    : '',
+  sectionNo: courseId === state.courseId ? state.sectionNo : '',
+  importedStudentIds: courseId === state.courseId ? state.importedStudentIds : undefined,
+  participantMode: courseId === state.courseId ? state.participantMode : 'all',
 });
 
 export const resolveWizardSection = (state: ExamWizardState, courses: Course[]) =>
@@ -239,32 +253,41 @@ export const calculateExamDurationMinutes = (startTime: string, endTime: string)
   return start !== null && end !== null && end > start ? end - start : null;
 };
 
-export const findExamRoomConflict = (
-  examSessions: ExamSession[],
-  candidate: Pick<ExamWizardState, 'examDate' | 'startTime' | 'endTime' | 'roomId' | 'layout'>,
-  editingExamId?: string,
-) => {
-  const start = timeToMinutes(candidate.startTime);
-  const end = timeToMinutes(candidate.endTime);
-  if (!candidate.roomId || !candidate.examDate || start === null || end === null) return undefined;
+export function validExamDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const value = new Date(date + 'T00:00:00Z');
+  return Number.isFinite(value.getTime()) && value.toISOString().slice(0, 10) === date;
+}
 
-  return examSessions.find((exam) => {
-    if (exam.id === editingExamId || exam.roomId !== candidate.roomId || exam.examDate !== candidate.examDate) return false;
-    const existingStart = timeToMinutes(exam.startTime);
-    const existingEnd = timeToMinutes(exam.endTime);
-    return existingStart !== null && existingEnd !== null && start < existingEnd && end > existingStart && layoutsOverlap(candidate.layout, exam.layout);
-  });
-};
+type ExamReservation = Pick<ExamWizardState, 'examDate' | 'startTime' | 'endTime' | 'roomId' | 'layout'> &
+  Pick<ExamSession, 'adjustedMinutes' | 'individualAdjustedMinutes'>;
+export type ExamRoomReservation = ExamReservation & Pick<ExamSession, 'id'>;
+
+const reservationEnd = (exam: ExamReservation) =>
+  Math.max(scheduledDeadline(exam), ...Object.keys(exam.individualAdjustedMinutes || {}).map((id) => scheduledDeadline(exam, id)));
+
+export const sameExamReservation = (left: ExamReservation, right: ExamReservation) =>
+  left.examDate === right.examDate && left.startTime === right.startTime && left.endTime === right.endTime &&
+  left.roomId === right.roomId && left.layout?.firstRow === right.layout?.firstRow &&
+  left.layout?.rows === right.layout?.rows && left.layout?.columns === right.layout?.columns;
+
+export function overlappingRoomReservations(exams: ExamRoomReservation[], candidate: ExamReservation, editingExamId?: string) {
+  if (!candidate.roomId || !validExamDate(candidate.examDate) || !calculateExamDurationMinutes(candidate.startTime, candidate.endTime)) return [];
+  const start = Date.parse(`${candidate.examDate}T${candidate.startTime}`);
+  const end = reservationEnd(candidate);
+  return exams.filter((exam) => exam.id !== editingExamId && exam.roomId === candidate.roomId &&
+    start < reservationEnd(exam) && end > Date.parse(`${exam.examDate}T${exam.startTime}`));
+}
+
+export const findExamRoomConflict = (
+  examSessions: ExamRoomReservation[],
+  candidate: ExamReservation,
+  editingExamId?: string,
+) => overlappingRoomReservations(examSessions, candidate, editingExamId)
+  .find((exam) => layoutsOverlap(candidate.layout, exam.layout));
 
 export const getExamRoomCapacity = (room?: Room) => room?.seats.length || 0;
-export const getExamRoomComputerCount = (room?: Room) => room?.seats.filter((seat) => !seat.disabled && seat.machineNo).length || 0;
-
-export const normalizeFileExtension = (value: string) => {
-  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9.]/g, '');
-  if (!normalized) return '';
-  const extension = normalized.startsWith('.') ? normalized : `.${normalized}`;
-  return /^\.[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(extension) ? extension : '';
-};
+export const getExamRoomComputerCount = (room?: Room) => room ? availableExamSeats(room).length : 0;
 
 export const normalizeResourceValue = (value: string, type: ExamResourceRule['type']): string | null => {
   const trimmed = value.trim();
@@ -373,22 +396,32 @@ export const validateExamWizard = (state: ExamWizardState, environment: ExamWiza
   const room = environment.rooms.find((candidate) => candidate.id === state.roomId);
   const eligibleCount = resolveEligibleExamStudents(state, environment.courses, environment.students).length;
   const durationMinutes = calculateExamDurationMinutes(state.startTime, state.endTime);
-  const conflict = findExamRoomConflict(environment.examSessions, state, environment.editingExamId);
+  const original = environment.examSessions.find((exam) => exam.id === environment.editingExamId);
+  const reservationChanged = !original || !sameExamReservation(original, state);
+  const rosterChanged = !original || state.sectionId !== original.sectionId ||
+    JSON.stringify(state.importedStudentIds) !== JSON.stringify(original.importedStudentIds);
+  const candidate = { adjustedMinutes: original?.adjustedMinutes, individualAdjustedMinutes: original?.individualAdjustedMinutes, ...state };
+  const conflict = reservationChanged && findExamRoomConflict(environment.roomReservations || environment.examSessions,
+    original ? candidate : { ...candidate, layout: undefined }, environment.editingExamId);
 
   if (!course) errors.courseId = 'กรุณาเลือกรายวิชาที่คุณได้รับมอบหมาย';
   if (!section || section.status === 'inactive') errors.sectionNo = 'กรุณาเลือก Section ที่คุณได้รับมอบหมาย';
+  if (environment.academicPeriod && section && (section.academicYear !== environment.academicPeriod.academicYear ||
+    parseCourseSemester(String(section.semester)) !== environment.academicPeriod.semester)) errors.sectionNo = 'กรุณาเลือกตอนเรียนในภาคการศึกษาที่แสดง';
   if (!Number.isSafeInteger(state.questionCount) || state.questionCount < 1) {
     errors.questionCount = 'กรุณาระบุจำนวนข้อเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป';
   }
-  if (state.importedStudentIds && state.importedStudentIds.length !== eligibleCount) errors.students = 'รายชื่อที่นำเข้าไม่ตรงกับนักศึกษาที่ใช้งานในตอนเรียน กรุณานำเข้าใหม่';
-  if (!eligibleCount) errors.students = 'Section นี้ไม่มีผู้มีสิทธิ์สอบจากข้อมูลปัจจุบัน';
-  if (!state.examDate) errors.examDate = 'กรุณาเลือกวันที่สอบ';
+  if (state.importedStudentIds && state.importedStudentIds.length !== eligibleCount) errors.students = 'รายชื่อที่เลือกซ้ำหรือมีผู้ที่ไม่อยู่ในตอนเรียน กรุณาตรวจสอบรายชื่ออีกครั้ง';
+  if (!eligibleCount) errors.students = state.importedStudentIds ? 'กรุณาเลือกผู้มีสิทธิ์สอบอย่างน้อย 1 คน' : 'ตอนเรียนนี้ไม่มีผู้มีสิทธิ์สอบจากข้อมูลปัจจุบัน';
+  if (!validExamDate(state.examDate)) errors.examDate = 'กรุณาเลือกวันที่สอบที่ถูกต้อง';
   if (!durationMinutes) errors.time = 'เวลาเริ่มต้องมาก่อนเวลาสิ้นสุด';
-  if (!room || room.status !== 'ready') errors.roomId = 'กรุณาเลือกห้องสอบที่พร้อมใช้งาน';
+  if ((reservationChanged || rosterChanged) && (!room || room.status !== 'ready')) errors.roomId = 'กรุณาเลือกห้องสอบที่พร้อมใช้งาน';
   if (conflict) errors.conflict = `ห้อง ${room?.labName || ''} มีการสอบในช่วงเวลานี้แล้ว`;
-  if (room && state.layout && !validLayout(state.layout, room)) errors.layout = 'กรุณาระบุแถวและคอลัมน์ภายในผังห้อง';
-  if (room && eligibleCount > availableExamSeats(room, state.layout).length) errors.capacity = 'จำนวนที่นั่งไม่เพียงพอสำหรับผู้เข้าสอบ';
+  if (reservationChanged && room && state.layout && !validLayout(state.layout, room)) errors.layout = 'กรุณาระบุแถวและคอลัมน์ภายในผังห้อง';
+  if ((reservationChanged || rosterChanged) && room && eligibleCount > availableExamSeats(room, original ? state.layout : undefined).length) errors.capacity = 'จำนวนที่นั่งไม่เพียงพอสำหรับผู้เข้าสอบ';
   if (!state.acceptedExtensions.length) errors.files = 'กรุณาเลือกประเภทไฟล์อย่างน้อย 1 ประเภท';
+  const questionError = questionPolicyError({ questionCount: state.questionCount, fileRequirements: state });
+  if (questionError) errors.questions = questionError;
   if (!Number.isFinite(state.maxSizeMb) || state.maxSizeMb < 1) errors.maxSizeMb = 'ขนาดไฟล์สูงสุดต้องมากกว่า 0 MB';
   if (state.format === 'online' && !['allowlist', 'blocklist'].includes(state.policy.online.resourceMode)) {
     errors.onlinePolicy = 'กรุณาเลือกรูปแบบการควบคุมออนไลน์';
@@ -422,6 +455,7 @@ export const examWizardToSession = (
   roomId: state.roomId,
   format: state.format,
   fileRequirements: {
+    questionRequirements: normalizeQuestionRequirements(state.questionRequirements),
     acceptedExtensions: state.acceptedExtensions,
     maxSizeMb: state.maxSizeMb,
     filenamePattern: state.filenamePattern,

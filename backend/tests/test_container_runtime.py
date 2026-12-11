@@ -1,6 +1,5 @@
 import json
 import os
-import re
 import subprocess
 from pathlib import Path
 from time import monotonic
@@ -10,6 +9,8 @@ import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+
+from app.config import WP23_TEST_DB, WP23_TEST_PROJECT
 
 pytestmark = [pytest.mark.postgres, pytest.mark.runtime]
 BACKEND = Path(__file__).parents[1]
@@ -33,7 +34,7 @@ def stack(test_settings, owner_engine):
     if os.environ.get("SECURELAB_WP21_RUN_RUNTIME_TESTS") != "1":
         pytest.skip("The isolated Compose lifecycle harness is opt-in.")
     project = os.environ["SECURELAB_WP21_TEST_PROJECT"]
-    assert re.fullmatch(r"securelab-wp21-qual-[a-f0-9]{8}", project)
+    assert project == WP23_TEST_PROJECT
     env_file = Path(os.environ["SECURELAB_WP21_TEST_ENV_FILE"]).resolve(strict=True)
     prefix = [
         "compose",
@@ -45,14 +46,16 @@ def stack(test_settings, owner_engine):
         "compose.yaml",
         "-f",
         "compose.test.yaml",
+        "-f",
+        "compose.wp23.yaml",
     ]
     services = json.loads(docker(*prefix, "config", "--format", "json"))["services"]
-    assert services["db"]["environment"]["POSTGRES_DB"] == "securelab_wp21_test"
+    assert services["db"]["environment"]["POSTGRES_DB"] == WP23_TEST_DB
     assert services["db"]["ports"][0]["host_ip"] == "127.0.0.1"
     assert int(services["db"]["ports"][0]["published"]) == test_settings.database_port
     assert services["api"]["ports"][0]["host_ip"] == "127.0.0.1"
     port = services["api"]["ports"][0]["published"]
-    assert services["api"]["environment"]["SECURELAB_ENVIRONMENT"] == "test"
+    assert services["api"]["environment"]["SECURELAB_ENVIRONMENT"] == "wp23-test"
 
     def compose(*args: str) -> str:
         return docker(*prefix, *args)
@@ -97,7 +100,7 @@ def test_named_volume_persists_across_recreation(stack, owner_engine):
         '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}'
     )
     volume = docker("inspect", "--format", mount, container)
-    assert volume.startswith("securelab-wp21-qual-") and volume.endswith("_pgdata")
+    assert volume == f"{WP23_TEST_PROJECT}_pgdata"
     with owner_engine.begin() as connection:
         connection.exec_driver_sql(f"CREATE TABLE {name} (value integer NOT NULL)")
         connection.exec_driver_sql(f"INSERT INTO {name} VALUES (21)")
@@ -134,3 +137,47 @@ def test_compose_api_graceful_shutdown_and_structured_logs(stack):
     finally:
         compose("up", "-d", "--no-deps", "--wait", "--wait-timeout", "45", "api")
     assert client.get("/health/ready").status_code == 200
+
+
+def test_wp23_references_credentials_and_audit_survive_recreate(stack, owner_engine):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import func, select
+
+    from app.wp23_audit import verify_chain
+    from app.wp23_initialization import bootstrap, seed_references
+    from app.wp23_models import (
+        audit_event,
+        bootstrap_installation,
+        password_credential,
+        physical_room,
+    )
+
+    compose, _client = stack
+    config = Config(BACKEND / "alembic.ini")
+    try:
+        with owner_engine.begin() as conn:
+            seed_references(conn, academic=True, rooms=True, correlation_id=uuid4())
+            assert bootstrap(
+                conn,
+                email="restart-fixture@itm.kmutnb.ac.th",
+                admin_code="TEST-RESTART",
+                full_name="Synthetic restart fixture",
+                password="synthetic-restart-password-24",
+                correlation_id=uuid4(),
+            )
+            marker = conn.scalar(select(bootstrap_installation.c.admin_account_id))
+        initial = compose("ps", "-q", "db")
+        compose("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "45", "db")
+        assert compose("ps", "-q", "db") != initial
+        with owner_engine.connect() as conn:
+            assert conn.scalar(select(bootstrap_installation.c.admin_account_id)) == marker
+            assert conn.scalar(select(password_credential.c.account_id)) == marker
+            assert conn.scalar(select(func.count()).select_from(physical_room)) == 7
+            chain = (
+                conn.execute(select(audit_event).order_by(audit_event.c.chain_seq)).mappings().all()
+            )
+            assert len(chain) == 3 and verify_chain(chain)
+    finally:
+        command.downgrade(config, "0001_foundation")
+        command.upgrade(config, "head")

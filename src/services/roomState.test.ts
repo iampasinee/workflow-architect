@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initialExamSessions, initialRooms, initialSeatAssignments } from '../data/initialData';
 import { floorFourCodes, initializeFixedRooms, managedFloorFour } from './fixedRoomCatalog';
+import { availableExamSeats } from './examLayout';
 
 test('fixed catalog starts with seven equal layouts and preserves existing seat references and later edits', () => {
   const original = migrateRoomState(null, initialRooms);
@@ -70,6 +71,46 @@ function fixture() {
   };
   return { state, floorId, physicalRoomId, roomId, device };
 }
+
+test('irregular room preserves retained IDs and allocates only online ready devices', () => {
+  const { state, roomId, device } = fixture();
+  const assigned = save(state, device);
+  const firstDevice = assigned.computers[0];
+  const next = save(assigned, { type: 'layout', roomId, rows: 5, columns: 9, positions: [
+    { row: 2, column: 9, kind: 'unused' }, { row: 3, column: 7, kind: 'unused' },
+    { row: 3, column: 8, kind: 'unused' }, { row: 3, column: 9, kind: 'unused' },
+    { row: 5, column: 9, kind: 'unused' },
+  ] });
+  assert.deepEqual([1, 2, 3, 4, 5].map((row) => next.seats.filter((seat) => seat.row === row).length), [9, 8, 6, 9, 8]);
+  assert.deepEqual(next.computers, [firstDevice]);
+  assert.deepEqual(next.seats.find(({ id }) => id === device.seatId), state.seats[0]);
+  assert.equal(migrateRoomState(next, []), next);
+  assert.equal(availableExamSeats(projectRooms(next)[0]).length, 1);
+  assert.equal(availableExamSeats(projectRooms(next)[0], { firstRow: 3, rows: 1, columns: 9 }).length, 0);
+  const reopened = save(next, { type: 'layout', roomId, rows: 6, columns: 9, positions: [{ row: 3, column: 8, kind: 'seat' }] });
+  assert.ok(reopened.seats.some(({ seatCode }) => seatCode === 'C08'));
+  assert.ok(!reopened.seats.some(({ seatCode }) => seatCode === 'C09'));
+  const maintained = save(reopened, { ...device, id: firstDevice.id, status: 'maintenance' });
+  const inactive = save(maintained, { ...device, id: firstDevice.id, status: 'inactive' });
+  assert.equal(availableExamSeats(projectRooms(maintained)[0]).length, 0);
+  assert.equal(availableExamSeats(projectRooms(inactive)[0]).length, 0);
+  assert.equal(inactive.computers[0].id, firstDevice.id);
+});
+
+test('layout protects reserved, assigned, and audited seats while allowing changes outside the reserved range', () => {
+  const { state, roomId } = fixture();
+  const edit = { type: 'layout' as const, roomId, rows: 5, columns: 8, positions: [{ row: 1, column: 1, kind: 'unused' as const }] };
+  const exam = { ...initialExamSessions[0], roomId, status: 'upcoming' as const, examDate: '2099-01-01',
+    layout: { firstRow: 1, rows: 2, columns: 8 } };
+  assert.match(applyRoomAction(state, edit, [exam]).error || '', /A01.*จอง/);
+  assert.equal(applyRoomAction(state, { ...edit, rows: 3, positions: [] }, [exam]).success, true);
+  const past = { ...exam, status: 'completed' as const };
+  assert.match(applyRoomAction(state, { ...edit, rows: 1, positions: [] }, [past]).error || '', /B08.*อ้างอิง/);
+  const move = { id: 'audit-seat', timestamp: '2026-01-01T10:00:00Z', actor: 'Teacher', action: 'ย้ายเครื่อง',
+    details: '', fromSeatId: state.seats[0].id };
+  assert.match(applyRoomAction(state, edit, [past], [], [move]).error || '', /A01.*ประวัติ/);
+  assert.equal(state.seats.length, 40);
+});
 
 test('floor creation, editing, status and duplicate prevention', () => {
   let state = save(empty(), { type: 'floor', floorNumber: 3, status: 'active' });
@@ -339,6 +380,9 @@ test('existing exam references protect devices, seat history and legacy Serial c
   const path = resolveExamRoom(state, room);
   const edit: RoomAction = { type: 'computer', ...device, floorId: path.floor!.id, roomId: room.id, serialNumber: 'NEW-SERIAL' };
   assert.equal(applyRoomAction(state, edit, initialExamSessions, initialSeatAssignments).success, true);
+  const maintenance = applyRoomAction(state, { ...edit, serialNumber: '', status: 'maintenance' }, initialExamSessions, initialSeatAssignments);
+  assert.equal(maintenance.state?.computers.find(({ id }) => id === device.id)?.status, 'maintenance');
+  assert.equal(maintenance.state?.computers.find(({ id }) => id === device.id)?.seatId, seat.id);
   assert.equal(applyRoomAction(state, { ...edit, seatId: null, floorId: '', roomId: '' }, initialExamSessions, initialSeatAssignments).success, false);
   const withoutDevices = { ...state, computers: [] };
   assert.equal(applyRoomAction(withoutDevices, { type: 'layout', roomId: room.id, rows: 0, columns: 0 }, initialExamSessions, initialSeatAssignments).success, false);

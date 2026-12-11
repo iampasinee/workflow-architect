@@ -1,0 +1,73 @@
+{
+  "frontend_status": [
+    "test:academic 0",
+    "test:auth 0",
+    "test:courses 0",
+    "test:monitoring 0",
+    "test:exam-status 0",
+    "test:demo-time 0",
+    "test:student-demo 0",
+    "test:file-preview 0",
+    "test:archive-preview 0",
+    "test:final-confirmation 0",
+    "test:prepared-files 0",
+    "test:student-navigation 0",
+    "test:exam-wizard 0",
+    "test:exam-management 0",
+    "test:exam-detail 0",
+    "test:exam-roster 0",
+    "test:rooms 0",
+    "test:exam-commands 0",
+    "test:audit 0",
+    "test:persistence 0",
+    "lint 0",
+    "check:persistence 0",
+    "build 0",
+    "e2e 0"
+  ],
+  "domain_counts": {
+    "test-academic": 30,
+    "test-archive-preview": 9,
+    "test-audit": 2,
+    "test-auth": 23,
+    "test-courses": 63,
+    "test-demo-time": 5,
+    "test-exam-commands": 9,
+    "test-exam-detail": 6,
+    "test-exam-management": 13,
+    "test-exam-roster": 10,
+    "test-exam-status": 5,
+    "test-exam-wizard": 25,
+    "test-file-preview": 11,
+    "test-final-confirmation": 2,
+    "test-monitoring": 13,
+    "test-persistence": 13,
+    "test-prepared-files": 3,
+    "test-rooms": 30,
+    "test-student-demo": 4,
+    "test-student-navigation": 3
+  },
+  "domain_total": 279,
+  "chromium_summary": "113 passed (5.8m)",
+  "backend_complete_runs": [
+    {
+      "run": "run-1",
+      "summary": "43 passed, 1 warning in 40.01s",
+      "lifecycle_evidence": [
+        "PostgreSQL stopped: readiness 503 in 3.016s; liveness 200",
+        "Named volume securelab-wp23-test-24bc91e7_pgdata: synthetic row present after database container recreation",
+        "API graceful shutdown confirmed in Uvicorn logs"
+      ]
+    },
+    {
+      "run": "run-2",
+      "summary": "43 passed, 1 warning in 34.92s",
+      "lifecycle_evidence": [
+        "PostgreSQL stopped: readiness 503 in 3.016s; liveness 200",
+        "Named volume securelab-wp23-test-24bc91e7_pgdata: synthetic row present after database container recreation",
+        "API graceful shutdown confirmed in Uvicorn logs"
+      ]
+    }
+  ],
+  "backend_warning": "Starlette TestClient deprecates current httpx adapter."
+}

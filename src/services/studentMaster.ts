@@ -3,7 +3,7 @@ import type { AcademicState } from '../types/academic';
 import type { MockAuthUser } from '../types/auth';
 import { calculateYearLevelFromAdmissionYear } from '../utils/academicYear';
 import { isAcademicPathActive, studentAcademicFields, validateStudentClassGroup } from './academicState';
-import { normalizeAuthEmail, normalizeStudentCode, parseStudentUniversityEmail } from './authState';
+import { getMockAccountStatus, normalizeAuthEmail, normalizeStudentCode, parseStudentUniversityEmail } from './authState';
 
 export const normalizeStudentName = (name: string) => name.trim().replace(/\s+/g, ' ');
 
@@ -47,8 +47,8 @@ export function createStudentMaster(identity: StudentIdentity, scope: StudentImp
 
 export function studentAccountStatus(student: Student, accounts: MockAuthUser[]) {
   const account = accounts.find((user) => user.role === 'student' && user.subjectId === student.id);
-  const faceEnrolled = account?.faceEnrollmentStatus === 'verified_mock';
-  return { registered: Boolean(account?.registered && faceEnrolled), faceEnrolled };
+  const { registered, faceEnrolled } = getMockAccountStatus(account);
+  return { registered: registered && faceEnrolled, faceEnrolled };
 }
 
 export function studentRegistrationError(account: MockAuthUser, students: Student[], academic: AcademicState): string | undefined {

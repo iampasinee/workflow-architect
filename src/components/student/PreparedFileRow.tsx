@@ -11,6 +11,7 @@ interface PreparedFileRowProps {
   statusClass: string;
   onPreview: (file: StagedUploadRecord, trigger: HTMLButtonElement) => void;
   onRename: (file: StagedUploadRecord) => void;
+  onReplace?: (file: StagedUploadRecord) => void;
   onRequestDelete: (file: StagedUploadRecord, trigger: HTMLButtonElement) => void;
 }
 
@@ -21,6 +22,7 @@ export const PreparedFileRow: React.FC<PreparedFileRowProps> = ({
   statusClass,
   onPreview,
   onRename,
+  onReplace,
   onRequestDelete,
 }) => {
   const previewType = getFilePreviewType(file);
@@ -60,6 +62,10 @@ export const PreparedFileRow: React.FC<PreparedFileRowProps> = ({
           <button type="button" onClick={() => onRename(file)} disabled={!canManage || file.status === 'submitted'} title="เปลี่ยนชื่อ" aria-label="เปลี่ยนชื่อ" className="flex h-8 w-8 items-center justify-center rounded-lg text-blue-600 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-40">
             <Pencil className="h-4 w-4" />
           </button>
+          {onReplace && <button type="button" onClick={() => onReplace(file)} disabled={!canManage || file.status === 'submitted' || file.status === 'uploading'}
+            title="เลือกไฟล์แทนที่" aria-label="เลือกไฟล์แทนที่" className="flex h-8 w-8 items-center justify-center rounded-lg text-blue-600 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-40">
+            <RefreshCw className="h-4 w-4" />
+          </button>}
           <button type="button" onClick={(event) => onRequestDelete(file, event.currentTarget)} disabled={!canManage || file.status === 'submitted'} title="ลบไฟล์" aria-label="ลบไฟล์" className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-40">
             <Trash2 className="h-4 w-4" />
           </button>

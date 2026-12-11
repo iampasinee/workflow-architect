@@ -5,7 +5,12 @@ from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
-Environment = Literal["development", "test"]
+Environment = Literal["development", "test", "wp23-app", "wp23-test"]
+WP23_APP_DB = "securelab_v6_clean_24bc91e7"
+WP23_TEST_DB = "securelab_v6_test_wp23_24bc91e7"
+WP23_DATABASES = {"wp23-app": WP23_APP_DB, "wp23-test": WP23_TEST_DB}
+WP23_REVISION = "0002_wp23"
+WP23_TEST_PROJECT = "securelab-wp23-test-24bc91e7"
 RUNTIME_ROLE = "securelab_runtime"
 MIGRATION_ROLE = "securelab_migrator"
 SCHEMA = "securelab"
@@ -35,7 +40,18 @@ class DatabaseSettings(BaseSettings):
 
     @property
     def database_name(self) -> str:
-        return f"securelab_wp21_{self.environment}"
+        return WP23_DATABASES.get(self.environment, f"securelab_wp21_{self.environment}")
+
+    @model_validator(mode="after")
+    def validate_wp23_destination(self) -> Self:
+        if self.environment in WP23_DATABASES:
+            destination = (self.database_host, self.database_port)
+            if destination == ("db", 5432):
+                return self
+            if self.environment == "wp23-test" and destination == ("127.0.0.1", 25434):
+                return self
+            raise ValueError("WP23 requires the exact approved database endpoint.")
+        return self
 
     def _url(self, role: str, secret: SecretStr) -> URL:
         return URL.create(

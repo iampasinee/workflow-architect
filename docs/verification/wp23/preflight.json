@@ -1,0 +1,59 @@
+﻿{
+    "engine":  "29.8.0",
+    "compose":  "Docker Compose version v5.5.1",
+    "context":  "desktop-linux",
+    "legacyVolumesPresent":  [
+                                 "securelab-wp21-dev-b886a28c_pgdata",
+                                 "securelab-wp21-qual-c97038be_pgdata"
+                             ],
+    "approvedTargetListeners":  [
+
+                                ],
+    "targets":  [
+                    {
+                        "secretRefs":  [
+                                           "C:/Users/pasinee/AppData/Local/Temp/securelab-wp23-24bc91e7/app/secrets/bootstrap.password",
+                                           "C:/Users/pasinee/AppData/Local/Temp/securelab-wp23-24bc91e7/app/secrets/migration.password",
+                                           "C:/Users/pasinee/AppData/Local/Temp/securelab-wp23-24bc91e7/app/secrets/runtime.password"
+                                       ],
+                        "api":  "127.0.0.1:28083",
+                        "composeExit":  0,
+                        "kind":  "app",
+                        "volume":  "securelab-wp23-app-24bc91e7_pgdata",
+                        "project":  "securelab-wp23-app-24bc91e7",
+                        "image":  "securelab-wp23-foundation:24bc91e7",
+                        "dbHost":  null,
+                        "collision":  false,
+                        "networks":  [
+                                         "securelab-wp23-app-24bc91e7_database",
+                                         "securelab-wp23-app-24bc91e7_loopback_api"
+                                     ],
+                        "dbInternal":  "db:5432",
+                        "database":  "securelab_v6_clean_24bc91e7"
+                    },
+                    {
+                        "secretRefs":  [
+                                           "C:/Users/pasinee/AppData/Local/Temp/securelab-wp23-24bc91e7/test/secrets/bootstrap.password",
+                                           "C:/Users/pasinee/AppData/Local/Temp/securelab-wp23-24bc91e7/test/secrets/migration.password",
+                                           "C:/Users/pasinee/AppData/Local/Temp/securelab-wp23-24bc91e7/test/secrets/runtime.password"
+                                       ],
+                        "api":  "127.0.0.1:28084",
+                        "composeExit":  0,
+                        "kind":  "test",
+                        "volume":  "securelab-wp23-test-24bc91e7_pgdata",
+                        "project":  "securelab-wp23-test-24bc91e7",
+                        "image":  "securelab-wp23-foundation:24bc91e7",
+                        "dbHost":  "127.0.0.1:25434",
+                        "collision":  false,
+                        "networks":  [
+                                         "securelab-wp23-test-24bc91e7_database",
+                                         "securelab-wp23-test-24bc91e7_loopback_api",
+                                         "securelab-wp23-test-24bc91e7_test_access"
+                                     ],
+                        "dbInternal":  "db:5432",
+                        "database":  "securelab_v6_test_wp23_24bc91e7"
+                    }
+                ],
+    "runtime":  "NOT_RUN",
+    "note":  "Static topology preview only. WP21 guards still reject WP23 database names."
+}

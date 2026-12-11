@@ -1,0 +1,235 @@
+{
+  "playwright": {
+    "origin": "http://127.0.0.1:43121",
+    "retryConfiguration": 0,
+    "runs": [
+      {
+        "run": 1,
+        "command": "npm.cmd run test:e2e -- --workers=4 --reporter=list,json --output=<temp>/run-1-results",
+        "exitCode": 1,
+        "startedAtUTC": "2026-12-08T14:15:50.384Z",
+        "durationMs": 391658,
+        "passed": 101,
+        "failed": 1,
+        "skipped": 0,
+        "flaky": 0,
+        "retries": 0,
+        "reporterErrors": 0,
+        "unexpectedTests": [
+          {
+            "title": "Student staging survives reload, preserves replacement identity and enforces completeness",
+            "file": "questionPolicy.spec.ts",
+            "line": 153
+          }
+        ],
+        "fingerprintBefore": {
+          "Frontend": "269C6F19AD733E404B958E09538BDE95635663A6B59D761CB36B9AE1B5752166",
+          "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+        },
+        "fingerprintAfter": {
+          "Frontend": "269C6F19AD733E404B958E09538BDE95635663A6B59D761CB36B9AE1B5752166",
+          "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+        }
+      },
+      {
+        "run": 2,
+        "command": "npm.cmd run test:e2e -- --workers=4 --reporter=list,json --output=<temp>/run-2-results",
+        "exitCode": 0,
+        "startedAtUTC": "2026-12-08T14:22:37.281Z",
+        "durationMs": 307780,
+        "passed": 102,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "retries": 0,
+        "reporterErrors": 0,
+        "unexpectedTests": [],
+        "fingerprintBefore": {
+          "Frontend": "269C6F19AD733E404B958E09538BDE95635663A6B59D761CB36B9AE1B5752166",
+          "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+        },
+        "fingerprintAfter": {
+          "Frontend": "269C6F19AD733E404B958E09538BDE95635663A6B59D761CB36B9AE1B5752166",
+          "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+        }
+      },
+      {
+        "run": 3,
+        "command": "npm.cmd run test:e2e -- --workers=4 --reporter=list,json --output=<temp>/run-3-results",
+        "exitCode": 0,
+        "startedAtUTC": "2026-12-08T14:27:47.924Z",
+        "durationMs": 297110,
+        "passed": 102,
+        "failed": 0,
+        "skipped": 0,
+        "flaky": 0,
+        "retries": 0,
+        "reporterErrors": 0,
+        "unexpectedTests": [],
+        "fingerprintBefore": {
+          "Frontend": "269C6F19AD733E404B958E09538BDE95635663A6B59D761CB36B9AE1B5752166",
+          "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+        },
+        "fingerprintAfter": {
+          "Frontend": "269C6F19AD733E404B958E09538BDE95635663A6B59D761CB36B9AE1B5752166",
+          "Backend": "86B2A49BCC2E102C4DBAAA1DB5C5F4DC881232758168A372EB3EBE5DE472B1EF"
+        }
+      }
+    ]
+  },
+  "domain": [
+    {
+      "command": "npm.cmd run test:academic",
+      "exitCode": 0,
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:auth",
+      "exitCode": 0,
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:courses",
+      "exitCode": 0,
+      "passed": 62,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:monitoring",
+      "exitCode": 0,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-status",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:demo-time",
+      "exitCode": 0,
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:student-demo",
+      "exitCode": 0,
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:file-preview",
+      "exitCode": 0,
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:archive-preview",
+      "exitCode": 0,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:final-confirmation",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:prepared-files",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:student-navigation",
+      "exitCode": 0,
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-wizard",
+      "exitCode": 0,
+      "passed": 25,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-management",
+      "exitCode": 0,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-detail",
+      "exitCode": 0,
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-roster",
+      "exitCode": 0,
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:rooms",
+      "exitCode": 0,
+      "passed": 30,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:exam-commands",
+      "exitCode": 0,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:audit",
+      "exitCode": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "command": "npm.cmd run test:persistence",
+      "exitCode": 0,
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "validation": {
+    "lint": 0,
+    "check:persistence": 0,
+    "build": 0,
+    "audit": 0,
+    "audit --omit=dev": 0,
+    "git diff --check": 0
+  },
+  "supplemental": {
+    "renumber": 0,
+    "stale-area": 0,
+    "roster-calendar": 0
+  }
+}

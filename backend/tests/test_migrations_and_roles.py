@@ -7,6 +7,9 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
+from app.config import WP23_REVISION
+from app.wp23_models import metadata
+
 pytestmark = pytest.mark.postgres
 BACKEND = Path(__file__).parents[1]
 
@@ -20,15 +23,21 @@ def current(owner_engine):
 
 def test_migrate_upgrade_downgrade_again_and_no_domain_tables(owner_engine):
     config = Config(BACKEND / "alembic.ini")
-    assert current(owner_engine) == "0001_foundation"
+    assert current(owner_engine) == WP23_REVISION
     command.upgrade(config, "head")
+    assert current(owner_engine) == WP23_REVISION
+    command.downgrade(config, "0001_foundation")
     assert current(owner_engine) == "0001_foundation"
+    with owner_engine.connect() as connection:
+        assert connection.execute(text("""
+            SELECT tablename FROM pg_tables WHERE schemaname = 'securelab'
+        """)).scalars().all() == ["alembic_version"]
     command.downgrade(config, "base")
     try:
         assert current(owner_engine) is None
     finally:
         command.upgrade(config, "head")
-    assert current(owner_engine) == "0001_foundation"
+    assert current(owner_engine) == WP23_REVISION
     with owner_engine.connect() as connection:
         names = (
             connection.execute(
@@ -37,7 +46,7 @@ def test_migrate_upgrade_downgrade_again_and_no_domain_tables(owner_engine):
             .scalars()
             .all()
         )
-    assert names == ["alembic_version"]
+    assert set(names) == {"alembic_version", *(table.name for table in metadata.tables.values())}
 
 
 def test_failed_migration_rolls_back_version_and_transactional_ddl(owner_engine, tmp_path):
@@ -46,7 +55,7 @@ def test_failed_migration_rolls_back_version_and_transactional_ddl(owner_engine,
     (entry / "versions" / "0002_deliberate_failure.py").write_text(
         """from alembic import op
 revision = '0002_deliberate_failure'
-down_revision = '0001_foundation'
+down_revision = '0002_wp23'
 def upgrade():
     op.execute('CREATE TABLE wp21_test_fixture.failed_migration_probe (id integer PRIMARY KEY)')
     op.execute('INSERT INTO wp21_test_fixture.failed_migration_probe VALUES (1), (1)')
@@ -60,7 +69,7 @@ def downgrade():
     with pytest.raises(IntegrityError) as failed:
         command.upgrade(config, "head")
     assert failed.value.orig.sqlstate == "23505"
-    assert current(owner_engine) == "0001_foundation"
+    assert current(owner_engine) == WP23_REVISION
     with owner_engine.connect() as connection:
         assert (
             connection.execute(

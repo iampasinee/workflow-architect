@@ -1,0 +1,180 @@
+{
+  "weights": [
+    {
+      "family": "Sarabun",
+      "weight": 400,
+      "sample": "ข้อมูล",
+      "loaded": true
+    },
+    {
+      "family": "Sarabun",
+      "weight": 500,
+      "sample": "ข้อมูล",
+      "loaded": true
+    },
+    {
+      "family": "Sarabun",
+      "weight": 600,
+      "sample": "ข้อมูล",
+      "loaded": true
+    },
+    {
+      "family": "Sarabun",
+      "weight": 700,
+      "sample": "ข้อมูล",
+      "loaded": true
+    },
+    {
+      "family": "Sarabun",
+      "weight": 400,
+      "sample": "SecureLab",
+      "loaded": true
+    },
+    {
+      "family": "Sarabun",
+      "weight": 500,
+      "sample": "SecureLab",
+      "loaded": true
+    },
+    {
+      "family": "Sarabun",
+      "weight": 600,
+      "sample": "SecureLab",
+      "loaded": true
+    },
+    {
+      "family": "Sarabun",
+      "weight": 700,
+      "sample": "SecureLab",
+      "loaded": true
+    },
+    {
+      "family": "IBM Plex Mono",
+      "weight": 400,
+      "sample": "CS301",
+      "loaded": true
+    },
+    {
+      "family": "IBM Plex Mono",
+      "weight": 500,
+      "sample": "CS301",
+      "loaded": true
+    },
+    {
+      "family": "IBM Plex Mono",
+      "weight": 600,
+      "sample": "CS301",
+      "loaded": true
+    },
+    {
+      "family": "Noto Sans Thai",
+      "weight": 400,
+      "sample": "ข้อมูล",
+      "loaded": true
+    },
+    {
+      "family": "Noto Sans Thai",
+      "weight": 700,
+      "sample": "ข้อมูล",
+      "loaded": true
+    }
+  ],
+  "requests": {
+    "/fonts/sarabun-thai-600-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/sarabun-latin-700-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/sarabun-thai-400-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/ibm-plex-mono-latin-600-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/ibm-plex-mono-latin-400-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/sarabun-thai-700-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/sarabun-latin-400-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/sarabun-latin-600-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/sarabun-thai-500-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/sarabun-latin-500-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/noto-sans-thai-thai-wght-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    },
+    "/fonts/ibm-plex-mono-latin-500-normal.woff2": {
+      "status": 200,
+      "mime": "font/woff2"
+    }
+  },
+  "rendered": [
+    {
+      "text": "จัดการรายวิชาและตอนเรียน",
+      "fonts": [
+        {
+          "familyName": "Sarabun",
+          "postScriptName": "Sarabun-Bold",
+          "isCustomFont": true,
+          "glyphCount": 24
+        }
+      ]
+    },
+    {
+      "text": "Data Structures and Algorithms",
+      "fonts": [
+        {
+          "familyName": "Sarabun SemiBold",
+          "postScriptName": "Sarabun-SemiBold",
+          "isCustomFont": true,
+          "glyphCount": 29
+        }
+      ]
+    },
+    {
+      "text": "CS301",
+      "fonts": [
+        {
+          "familyName": "IBM Plex Mono SemiBold",
+          "postScriptName": "IBMPlexMono-SemiBold",
+          "isCustomFont": true,
+          "glyphCount": 5
+        }
+      ]
+    },
+    {
+      "text": "3",
+      "fonts": [
+        {
+          "familyName": "IBM Plex Mono SemiBold",
+          "postScriptName": "IBMPlexMono-SemiBold",
+          "isCustomFont": true,
+          "glyphCount": 1
+        }
+      ]
+    }
+  ],
+  "blocked": [],
+  "fontErrors": []
+}

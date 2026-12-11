@@ -21,6 +21,29 @@ class MemoryStorage implements Storage {
   removeItem(key: string) { this.values.delete(key); }
 }
 
+test('room layout commits explicit unused positions through the journal and does not reinterpret legacy blanks', () => {
+  const key = 'securelab_room_state';
+  const storage = new MemoryStorage();
+  const room = { id: 'exam', physicalRoomId: 'physical', rows: 1, columns: 2, status: 'ready' };
+  const legacy = { version: 2, floors: [{ id: 'floor' }], physicalRooms: [{ id: 'physical', floorId: 'floor' }],
+    rooms: [room], seats: [{ id: 'seat', roomId: 'exam', row: 1, column: 1 }], computers: [] };
+  storage.setItem(key, JSON.stringify(legacy));
+  const persistence = openPersistence(storage);
+  assert.deepEqual(readCollection(storage, key, null), legacy);
+  const updated = { ...legacy, rooms: [{ ...room, unusedPositions: [{ row: 1, column: 2 }] }] };
+  storage.failAt = key;
+  assert.throws(() => persistence.commit({ [key]: JSON.stringify(updated) }));
+  assert.deepEqual(readCollection(storage, key, null), legacy);
+  assert.ok(storage.getItem(journalKey));
+  storage.failAt = '';
+  openPersistence(storage);
+  assert.deepEqual(readCollection(storage, key, null), updated);
+  const invalid = { ...legacy, rooms: [{ ...room, unusedPositions: [{ row: 1, column: 1 }] }] };
+  storage.setItem(key, JSON.stringify(invalid));
+  assert.throws(() => readCollection(storage, key, null));
+  assert.equal(storage.getItem(key), JSON.stringify(invalid));
+});
+
 test('academic year replays from an interrupted journal and malformed years remain available for recovery', () => {
   const storage = new MemoryStorage();
   const persistence = openPersistence(storage);

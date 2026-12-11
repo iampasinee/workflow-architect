@@ -1,23 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  CalendarRange,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eye,
   GraduationCap,
   Pencil,
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Trash2,
-  Users,
   UserRoundCheck,
   UserRoundX,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { RowActionMenu } from '../common/RowActionMenu';
+import { matchesStudentStatusFilters, operationalStatusLabels, StudentRosterStatusCells, StudentStatusFilterField } from '../common/StudentRosterStatus';
 import { studentAccountStatus, studentIdentityError, studentIdentityMatches } from '../../services/studentMaster';
 import { normalizeAuthEmail, normalizeStudentCode } from '../../services/authState';
 import { Student } from '../../types';
@@ -28,16 +28,20 @@ import {
   getAdmissionCode,
   getAdmissionYearOptions,
   inferAdmissionYearFromStudentId,
+  useAcademicYear,
 } from '../../utils/academicYear';
 import { AcademicCascade, AcademicSelection, emptyAcademicSelection } from './AcademicCascade';
+import {
+  emptyStudentAcademicFilters, matchesStudentAcademicFilters, reconcileStudentAcademicFilters,
+  studentClassGroupOptions, unassignedClassGroup, type StudentAcademicFilters,
+} from '../../services/studentAcademicFilter';
 import { StudentImportDialog } from './StudentImportDialog';
 import { Modal } from '../common/Modal';
 
 const pageSize = 10;
 const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:outline-blue-600 disabled:bg-slate-100 disabled:text-slate-400';
+const statusSelectClass = inputClass.replace('text-sm', 'min-h-10 text-xs');
 const buttonClass = 'inline-flex min-h-9 items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-blue-600';
-
-type FilterMode = 'all' | 'admission';
 
 interface StudentFormState {
   studentCode: string;
@@ -182,30 +186,13 @@ export const StudentEditorForm: React.FC<StudentEditorFormProps> = ({
   </form>;
 };
 
-const operationalStatusLabels: Record<Student['accountStatus'], string> = {
-  active: 'ปกติ',
-  suspended: 'ถูกระงับ',
-  graduated_inactive: 'พ้นสภาพ',
-};
-
-function StudentStatus({ tone, children }: { tone: 'positive' | 'neutral' | 'danger'; children: React.ReactNode }) {
-  const color = {
-    positive: 'bg-emerald-50 text-emerald-800',
-    neutral: 'bg-slate-100 text-slate-600',
-    danger: 'bg-red-50 text-red-700',
-  }[tone];
-  return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 font-medium ${color}`}>{children}</span>;
-}
-
 export const StudentManagement: React.FC = () => {
   const [importOpen, setImportOpen] = useState(false);
-  const { students, academicState, mockAuthUsers, deleteStudent, updateAccountStatus, showToast } = useApp();
-  const [filterMode, setFilterMode] = useState<FilterMode>('all');
+  const { students, academicState, mockAuthUsers, deleteStudent, updateAccountStatus } = useApp();
+  const currentAcademicYear = useAcademicYear();
+  const [academicOpen, setAcademicOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [selection, setSelection] = useState<AcademicSelection>(emptyAcademicSelection);
-  const [admissionFilter, setAdmissionFilter] = useState('');
-  const [yearFilter, setYearFilter] = useState('');
-  const [groupFilter, setGroupFilter] = useState('');
+  const [academicFilters, setAcademicFilters] = useState(emptyStudentAcademicFilters);
   const [statusFilter, setStatusFilter] = useState('');
   const [faceFilter, setFaceFilter] = useState('');
   const [registrationFilter, setRegistrationFilter] = useState('');
@@ -217,99 +204,59 @@ export const StudentManagement: React.FC = () => {
 
   const resolved = useMemo(() => students.map((student) => {
     const path = student.majorId ? academicPath(academicState, 'majors', student.majorId) : undefined;
-    const year = deriveStudentYearLevel(student);
+    const year = deriveStudentYearLevel(student, currentAcademicYear);
     const classGroup = academicState.classGroups.find((group) => group.id === student.classGroupId);
     return { student, path, year, classGroup, ...studentAccountStatus(student, mockAuthUsers) };
-  }), [students, academicState, mockAuthUsers]);
+  }), [students, academicState, mockAuthUsers, currentAcademicYear]);
 
-  const admissionYears = useMemo<number[]>(() => [...new Set<number>(students.flatMap((student): number[] =>
-    Number.isSafeInteger(student.admissionYear) ? [student.admissionYear as number] : []))].sort((a, b) => b - a), [students]);
-  const yearLevels = useMemo<number[]>(() => [...new Set<number>(resolved.flatMap((row): number[] =>
-    row.year?.isValid ? [row.year.yearLevel] : []))].sort((a, b) => a - b), [resolved]);
+  const admissionYears = [...new Set([
+    ...students.map(({ admissionYear }) => admissionYear), ...academicState.classGroups.map(({ admissionYear }) => admissionYear),
+  ].filter((year): year is number => Number.isSafeInteger(year)))].sort((a, b) => b - a);
+  const yearLevels = [...new Set<number>(resolved.flatMap(({ year }) => year?.isValid ? [year.yearLevel] : []))].sort((a, b) => a - b);
+  const effectiveFilters = useMemo(() => reconcileStudentAcademicFilters(academicState, academicFilters, currentAcademicYear),
+    [academicState, academicFilters, currentAcademicYear]);
+  const matchingFilterGroups = useMemo(() => studentClassGroupOptions(academicState, effectiveFilters, currentAcademicYear),
+    [academicState, effectiveFilters, currentAcademicYear]);
+  const activeAcademicCount = Object.values(effectiveFilters).filter(Boolean).length;
+  useEffect(() => {
+    if (effectiveFilters !== academicFilters) setAcademicFilters(effectiveFilters);
+  }, [effectiveFilters, academicFilters]);
 
-  const filtered = useMemo(() => resolved.filter(({ student, path, year, registered, faceEnrolled }) => {
-    const haystack = [student.studentCode, student.fullName, student.firstName, student.lastName, student.email]
-      .filter(Boolean).join(' ').toLowerCase();
-    if (!haystack.includes(search.trim().toLowerCase()) ||
-        (statusFilter && student.accountStatus !== statusFilter) ||
-        (registrationFilter && registered !== (registrationFilter === 'yes')) ||
-        (faceFilter && faceEnrolled !== (faceFilter === 'yes'))) return false;
-    return filterMode === 'all' || ((!selection.facultyId || path?.faculty?.id === selection.facultyId) &&
-      (!selection.departmentId || path?.department?.id === selection.departmentId) &&
-      (!selection.majorId || student.majorId === selection.majorId) &&
-      (!admissionFilter || student.admissionYear === Number(admissionFilter)) &&
-      (!yearFilter || year?.yearLevel === Number(yearFilter)) &&
-      (!groupFilter || (groupFilter === '__unassigned__' ? !student.classGroupId : student.classGroupId === groupFilter)));
-  }), [resolved, filterMode, search, statusFilter, faceFilter, registrationFilter, selection, admissionFilter, yearFilter, groupFilter]);
+  function updateAcademicFilters(updates: Partial<StudentAcademicFilters>) {
+    setAcademicFilters((previous) => reconcileStudentAcademicFilters(academicState, { ...previous, ...updates },
+      currentAcademicYear, 'yearLevel' in updates));
+  }
+
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return resolved.filter(({ student, path, year, classGroup, registered, faceEnrolled }) => {
+      const haystack = [student.studentCode, student.fullName, student.firstName, student.lastName, student.email,
+        path?.major?.code, path?.major?.name, classGroup?.code, classGroup?.name].filter(Boolean).join(' ').toLowerCase();
+      return haystack.includes(query)
+        && matchesStudentStatusFilters(student, { registered, faceEnrolled }, {
+          status: statusFilter, registration: registrationFilter, face: faceFilter,
+        })
+        && matchesStudentAcademicFilters(student, path, year?.isValid ? year.yearLevel : undefined, effectiveFilters);
+    });
+  }, [resolved, search, statusFilter, faceFilter, registrationFilter, effectiveFilters]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const ordered = filterMode === 'admission'
-    ? [...filtered].sort((left, right) => (right.student.admissionYear || 0) - (left.student.admissionYear || 0))
-    : filtered;
-  const visible = ordered.slice((page - 1) * pageSize, page * pageSize);
-  const groups = new Map<number, typeof visible>();
-  const groupCounts = new Map<number, number>();
-  if (filterMode === 'admission') {
-    for (const { student } of filtered) {
-      const year = student.admissionYear || 0;
-      groupCounts.set(year, (groupCounts.get(year) || 0) + 1);
-    }
-    for (const entry of visible) {
-      const year = entry.student.admissionYear || 0;
-      const entries = groups.get(year);
-      if (entries) entries.push(entry);
-      else groups.set(year, [entry]);
-    }
-  } else if (visible.length) {
-    groups.set(0, visible);
-  }
-  useEffect(() => { setPage(1); setOpenActionId(null); }, [filterMode, search, selection, admissionFilter, yearFilter, groupFilter, statusFilter, faceFilter, registrationFilter]);
+  const currentPage = Math.min(page, totalPages);
+  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  useEffect(() => { setPage(1); setOpenActionId(null); }, [search, effectiveFilters, statusFilter, faceFilter, registrationFilter]);
   useEffect(() => setPage((current) => Math.min(current, totalPages)), [totalPages]);
 
-  const openEditor = (student?: Student) => {
-    setEditor(student || 'new');
-  };
-
-  const exportCsv = () => {
-    const header = ['รหัสนักศึกษา', 'ชื่อ-นามสกุล', 'อีเมล', 'คณะ', 'ภาควิชา', 'สาขาวิชา', 'ปีที่เข้าศึกษา', 'ชั้นปี', 'กลุ่มเรียน', 'สถานะ'];
-    const escape = (value: unknown) => {
-      const text = String(value ?? '');
-      // Keep formula-looking user text literal when the CSV is opened in a spreadsheet.
-      const prefix = /^(?:[\t\r\n]|[\s\uFEFF]*[=+\-@＝＋－＠])/u.test(text) ? "'" : '';
-      return `"${prefix}${text.replace(/"/g, '""')}"`;
-    };
-    const lines = filtered.map(({ student, path, year, classGroup }) => [
-      student.studentCode,
-      student.fullName,
-      student.email,
-      path?.faculty?.name || '',
-      path?.department?.name || '',
-      path?.major?.name || '',
-      student.admissionYear ? getAdmissionCode(student.admissionYear) : '',
-      year?.yearLevel || '',
-      classGroup?.code || '',
-      student.accountStatus,
-    ].map(escape).join(','));
-    const blob = new Blob([`\uFEFF${header.map(escape).join(',')}\n${lines.join('\n')}`], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `students-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    showToast('ส่งออก CSV สำเร็จ', `ส่งออกนักศึกษา ${filtered.length} คน`, 'success');
-  };
-
-  const clearAcademicFilters = () => {
-    setSelection(emptyAcademicSelection);
-    setAdmissionFilter('');
-    setYearFilter('');
-    setGroupFilter('');
-  };
-
-  const matchingFilterGroups = useMemo(() => academicState.classGroups.filter((group) =>
-    (!selection.majorId || group.majorId === selection.majorId) &&
-    (!admissionFilter || group.admissionYear === Number(admissionFilter))), [academicState.classGroups, selection.majorId, admissionFilter]);
+  const openEditor = (student?: Student) => setEditor(student || 'new');
+  const clearAcademicFilters = () => setAcademicFilters(emptyStudentAcademicFilters);
+  function clearFilters() {
+    setSearch('');
+    setStatusFilter('');
+    setRegistrationFilter('');
+    setFaceFilter('');
+    clearAcademicFilters();
+    setPage(1);
+    setOpenActionId(null);
+  }
 
   return <div className="min-w-0 space-y-5">
     <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -331,52 +278,68 @@ export const StudentManagement: React.FC = () => {
     </div>
 
     <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex w-full rounded-xl bg-slate-100 p-1 sm:w-auto" role="group" aria-label="รูปแบบการกรองนักศึกษา">
-          {[
-            { value: 'all' as const, label: 'นักศึกษาทั้งหมด', icon: Users },
-            { value: 'admission' as const, label: 'แยกตามปีที่เข้าศึกษา', icon: CalendarRange },
-          ].map(({ value, label, icon: Icon }) => <button
-            key={value}
-            type="button"
-            aria-pressed={filterMode === value}
-            onClick={() => setFilterMode(value)}
-            className={`inline-flex min-h-9 flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition sm:flex-none ${filterMode === value ? 'bg-white text-blue-700 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'}`}
-          ><Icon className="h-4 w-4" />{label}</button>)}
-        </div>
-        <button type="button" onClick={exportCsv} className={`${buttonClass} border border-slate-200 text-slate-700 hover:bg-slate-50`}><Download className="h-4 w-4" />ส่งออก CSV</button>
+      <div className="grid items-end gap-3 sm:grid-cols-2 min-[85rem]:grid-cols-[minmax(12rem,1fr)_9rem_11rem_11.5rem_auto]">
+        <label className="min-w-0 space-y-1 text-xs font-semibold text-slate-700">
+          <span>ค้นหานักศึกษา</span>
+          <span className="relative block"><Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหารหัส ชื่อ อีเมล สาขาวิชา หรือกลุ่มเรียน" className={`${inputClass} pl-9`} />
+          </span>
+        </label>
+        <StudentStatusFilterField field="status" label="สถานะบัญชี" allLabel="ทุกสถานะบัญชี" value={statusFilter} onChange={setStatusFilter} selectClass={statusSelectClass} />
+        <StudentStatusFilterField field="registration" label="การลงทะเบียน" allLabel="ทุกสถานะการลงทะเบียน" value={registrationFilter} onChange={setRegistrationFilter} selectClass={statusSelectClass} />
+        <StudentStatusFilterField field="face" label="การลงทะเบียนใบหน้า (จำลอง)" allLabel="ทุกสถานะใบหน้า" value={faceFilter} onChange={setFaceFilter} selectClass={statusSelectClass} />
+        <button type="button" aria-expanded={academicOpen} aria-controls="student-academic-filters" onClick={() => setAcademicOpen(!academicOpen)}
+          className={`${buttonClass} min-h-10 justify-self-start border border-slate-200 bg-white text-blue-700 hover:bg-blue-50`}>
+          <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+          ตัวกรองข้อมูลการศึกษา{activeAcademicCount ? ` (${activeAcademicCount})` : ''}
+          <ChevronDown aria-hidden="true" className={`h-4 w-4 ${academicOpen ? 'rotate-180' : ''}`} />
+        </button>
       </div>
-
-      <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_repeat(3,minmax(0,180px))]">
-        <label className="relative min-w-0"><span className="sr-only">ค้นหานักศึกษา</span><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ค้นหารหัสนักศึกษา / ชื่อ-นามสกุล..." className={`${inputClass} pl-9`} /></label>
-        <label className="space-y-1 text-xs font-semibold text-slate-700"><span>สถานะบัญชี</span><select aria-label="สถานะบัญชี" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={inputClass}><option value="">ทุกสถานะบัญชี</option><option value="active">ปกติ</option><option value="suspended">ถูกระงับ</option><option value="graduated_inactive">พ้นสภาพ</option></select></label>
-        <label className="space-y-1 text-xs font-semibold text-slate-700"><span>การลงทะเบียน</span><select aria-label="การลงทะเบียน" value={registrationFilter} onChange={(event) => setRegistrationFilter(event.target.value)} className={inputClass}><option value="">ทุกสถานะการลงทะเบียน</option><option value="yes">ลงทะเบียนแล้ว</option><option value="no">ยังไม่ลงทะเบียน</option></select></label>
-        <label className="space-y-1 text-xs font-semibold text-slate-700"><span>การลงทะเบียนใบหน้า (จำลอง)</span><select aria-label="การลงทะเบียนใบหน้า (จำลอง)" value={faceFilter} onChange={(event) => setFaceFilter(event.target.value)} className={inputClass}><option value="">ทุกสถานะใบหน้า</option><option value="yes">ลงทะเบียนใบหน้าแล้ว (จำลอง)</option><option value="no">ยังไม่ลงทะเบียนใบหน้า</option></select></label>
-      </div>
-      {filterMode === 'admission' && <div className="space-y-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
-        <div><h2 className="text-sm font-bold text-slate-900">ตัวกรองข้อมูลการศึกษา</h2><p className="mt-1 text-xs text-slate-500">เลือกคณะ ภาควิชา สาขาวิชา และปีที่เข้าศึกษาเพื่อกรองนักศึกษา</p></div>
-        <AcademicCascade value={selection} onChange={(next) => {
-          setSelection(next);
-          setGroupFilter('');
-        }} activeOnly={false} />
-        <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
-          <label className="space-y-1 text-xs font-semibold text-slate-700"><span>ปีที่เข้าศึกษา</span><select aria-label="ปีที่เข้าศึกษา" value={admissionFilter} onChange={(event) => { setAdmissionFilter(event.target.value); setGroupFilter(''); }} className={inputClass}><option value="">ทุกปีที่เข้าศึกษา</option>{admissionYears.map((year) => <option key={year} value={year}>ปีที่เข้าศึกษา {getAdmissionCode(year)}</option>)}</select></label>
-          <label className="space-y-1 text-xs font-semibold text-slate-700"><span>ชั้นปี</span><select aria-label="ชั้นปี" value={yearFilter} onChange={(event) => setYearFilter(event.target.value)} className={inputClass}><option value="">ทุกชั้นปี</option>{yearLevels.map((year) => <option key={year} value={year}>ชั้นปี {year}</option>)}</select></label>
-          <label className="space-y-1 text-xs font-semibold text-slate-700"><span>กลุ่มเรียน</span><select aria-label="กลุ่มเรียน" value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)} disabled={!selection.majorId || !admissionFilter} className={inputClass}><option value="">ทุกกลุ่มเรียน</option><option value="__unassigned__">ยังไม่กำหนด</option>{matchingFilterGroups.map((group) => <option key={group.id} value={group.id}>{group.code}{group.name ? ` · ${group.name}` : ''}</option>)}</select></label>
-          <button type="button" onClick={clearAcademicFilters} className={`${buttonClass} border border-slate-200 bg-white text-slate-600 hover:bg-slate-50`}><RotateCcw className="h-4 w-4" />ล้างตัวกรอง</button>
+      <section id="student-academic-filters" aria-labelledby="student-academic-filter-title" hidden={!academicOpen}
+        className="space-y-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+        <div>
+          <h2 id="student-academic-filter-title" className="text-sm font-bold text-slate-900">ตัวกรองข้อมูลการศึกษา</h2>
+          <p className="mt-1 text-xs text-slate-600">เลือกคณะ ภาควิชา สาขาวิชา ปีที่เข้าศึกษา ชั้นปี หรือกลุ่มเรียน เพื่อกรองนักศึกษาเพิ่มเติม</p>
         </div>
-      </div>}
+        <AcademicCascade value={effectiveFilters} onChange={updateAcademicFilters} activeOnly={false} filter allowUnscoped />
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="space-y-1 text-xs font-semibold text-slate-700">
+            <span>ปีที่เข้าศึกษา</span><select aria-label="ปีที่เข้าศึกษา" value={effectiveFilters.admissionYear}
+              onChange={(event) => updateAcademicFilters({ admissionYear: event.target.value })} className={inputClass}>
+              <option value="">ทุกปีที่เข้าศึกษา</option>{admissionYears.map((year) => <option key={year} value={year}>ปีที่เข้าศึกษา {getAdmissionCode(year)}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs font-semibold text-slate-700">
+            <span>ชั้นปี</span><select aria-label="ชั้นปี" value={effectiveFilters.yearLevel}
+              onChange={(event) => updateAcademicFilters({ yearLevel: event.target.value })} className={inputClass}>
+              <option value="">ทุกชั้นปี</option>{yearLevels.map((year) => <option key={year} value={year}>ชั้นปี {year}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1 text-xs font-semibold text-slate-700">
+            <span>กลุ่มเรียน</span><select aria-label="กลุ่มเรียน" value={effectiveFilters.classGroupId}
+              onChange={(event) => updateAcademicFilters({ classGroupId: event.target.value })} className={inputClass}>
+              <option value="">ทุกกลุ่มเรียน</option><option value={unassignedClassGroup}>ยังไม่กำหนด</option>
+              {matchingFilterGroups.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="flex justify-end">
+          <button type="button" onClick={clearAcademicFilters} disabled={!activeAcademicCount}
+            className={`${buttonClass} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}>ล้างตัวกรองข้อมูลการศึกษา</button>
+        </div>
+      </section>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-slate-600" aria-live="polite">พบ {filtered.length} จาก {students.length} รายชื่อ</p>
+        <button type="button" onClick={clearFilters} disabled={!search && !statusFilter && !registrationFilter && !faceFilter && !activeAcademicCount}
+          className={`${buttonClass} text-slate-700 hover:bg-slate-50`}><RotateCcw className="h-4 w-4" />ล้างตัวกรองทั้งหมด</button>
+      </div>
     </section>
 
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="overflow-x-auto"><table className="w-full min-w-[1090px] text-left text-xs"><thead className="bg-slate-50 text-slate-600"><tr><th className="px-4 py-3">รหัสนักศึกษา</th><th className="px-4 py-3">ชื่อ-นามสกุล</th><th className="px-4 py-3">สาขาวิชา</th><th className="px-4 py-3">ปีที่เข้าศึกษา</th><th className="px-4 py-3">ชั้นปี</th><th className="px-4 py-3">กลุ่มเรียน</th><th className="px-4 py-3">สถานะ</th><th className="whitespace-nowrap px-3 py-3">การลงทะเบียน</th><th className="whitespace-nowrap px-3 py-3">การลงทะเบียนใบหน้า</th><th className="w-24 whitespace-nowrap px-2 py-3 text-center">การดำเนินการ</th></tr></thead>
-        {[...groups].map(([admissionYear, entries]) => <tbody key={admissionYear} className="divide-y divide-slate-100">
-        {filterMode === 'admission' && <tr><th scope="rowgroup" role="rowheader" colSpan={10} className="border-t border-blue-100 bg-blue-50 px-4 py-2 font-semibold text-blue-800">
-          {admissionYear ? 'ปีที่เข้าศึกษา ' + getAdmissionCode(admissionYear) : 'ยังไม่กำหนดปีที่เข้าศึกษา'} · {groupCounts.get(admissionYear)} คน
-        </th></tr>}
-        {entries.map(({ student, path, year, classGroup, registered, faceEnrolled }) => <tr key={student.id} className="hover:bg-slate-50"><td className="px-4 py-4 font-mono font-semibold">{student.studentCode}</td><td className="px-4 py-4 font-semibold">{student.fullName}<div className="mt-1 max-w-52 break-all font-normal text-slate-500">{student.email}</div></td><td className="max-w-[320px] px-4 py-4">{path?.major ? <span className="inline-flex rounded-md bg-blue-50 px-2 py-1 text-blue-700">{formatMajorLabel(path.major)}</span> : <span className="text-amber-600">ยังไม่กำหนด</span>}</td><td className="whitespace-nowrap px-4 py-4 font-semibold">{student.admissionYear ? getAdmissionCode(student.admissionYear) : '—'}</td><td className="whitespace-nowrap px-4 py-4">{year?.isValid ? year.yearLevel : '—'}</td><td className="whitespace-nowrap px-4 py-4">{classGroup ? <span className="rounded-md bg-violet-50 px-2 py-1 font-semibold text-violet-700">{classGroup.code}</span> : <span className="text-slate-400">ยังไม่กำหนด</span>}</td><td className="px-3 py-4"><StudentStatus tone={student.accountStatus === 'active' ? 'positive' : 'danger'}>{operationalStatusLabels[student.accountStatus]}</StudentStatus></td>
-          <td className="px-3 py-4"><StudentStatus tone={registered ? 'positive' : 'neutral'}>{registered ? 'ลงทะเบียนแล้ว' : 'ยังไม่ลงทะเบียน'}</StudentStatus></td>
-          <td className="px-3 py-4"><StudentStatus tone={faceEnrolled ? 'positive' : 'neutral'}>{faceEnrolled ? 'ลงทะเบียนแล้ว' : 'ยังไม่ลงทะเบียน'}</StudentStatus></td>
+        <tbody className="divide-y divide-slate-100">
+        {visible.map(({ student, path, year, classGroup, registered, faceEnrolled }) => <tr key={student.id} className="hover:bg-slate-50"><td className="px-4 py-4 font-mono font-semibold">{student.studentCode}</td><td className="px-4 py-4 font-semibold">{student.fullName}<div className="mt-1 max-w-52 break-all font-normal text-slate-500">{student.email}</div></td><td className="max-w-[320px] px-4 py-4">{path?.major ? <span className="inline-flex rounded-md bg-blue-50 px-2 py-1 font-mono text-blue-700">{path.major.code}</span> : <span className="text-amber-600">ยังไม่กำหนด</span>}</td><td className="whitespace-nowrap px-4 py-4 font-mono font-semibold">{student.admissionYear ? getAdmissionCode(student.admissionYear) : '—'}</td><td className="whitespace-nowrap px-4 py-4 font-mono">{year?.isValid ? year.yearLevel : '—'}</td><td className="whitespace-nowrap px-4 py-4">{classGroup ? <span className="rounded-md bg-violet-50 px-2 py-1 font-mono font-semibold text-violet-700">{classGroup.code}</span> : <span className="text-slate-400">ยังไม่กำหนด</span>}</td>
+          <StudentRosterStatusCells status={student.accountStatus} registered={registered} faceEnrolled={faceEnrolled} cellClass="px-3 py-4" />
           <td className="px-2 py-3 text-center">
             <RowActionMenu label={`การดำเนินการของ ${student.studentCode}`} open={openActionId === student.id}
               onOpenChange={(open) => setOpenActionId((current) => open ? student.id : current === student.id ? null : current)}
@@ -387,10 +350,10 @@ export const StudentManagement: React.FC = () => {
                 { label: 'ลบข้อมูล', icon: Trash2, destructive: true, run: () => setConfirm({ student, action: 'delete' }) },
               ]} />
           </td></tr>)}
-        </tbody>)}
-        {!visible.length && <tbody><tr><td colSpan={10} className="px-4 py-14 text-center text-slate-400">ไม่พบนักศึกษาที่ตรงกับเงื่อนไข</td></tr></tbody>}
+        {!visible.length && <tr><td colSpan={10} className="px-4 py-14 text-center text-slate-400">ไม่พบนักศึกษาที่ตรงกับเงื่อนไข</td></tr>}
+        </tbody>
       </table></div>
-      <footer className="flex items-center justify-between border-t bg-slate-50/50 px-4 py-3 text-xs text-slate-500"><span>แสดง {filtered.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filtered.length)} จาก {filtered.length} รายการ</span><div className="flex items-center gap-2"><button type="button" aria-label="หน้าก่อนหน้า" disabled={page === 1} onClick={() => setPage((current) => current - 1)} className={`${buttonClass} border`}><ChevronLeft className="h-4 w-4" /></button><span>{page} / {totalPages}</span><button type="button" aria-label="หน้าถัดไป" disabled={page === totalPages} onClick={() => setPage((current) => current + 1)} className={`${buttonClass} border`}><ChevronRight className="h-4 w-4" /></button></div></footer>
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t bg-slate-50/50 px-4 py-3 text-xs text-slate-500"><span>แสดง {filtered.length ? (currentPage - 1) * pageSize + 1 : 0}–{Math.min(currentPage * pageSize, filtered.length)} จาก {filtered.length} รายการ</span><div className="flex items-center gap-2"><button type="button" aria-label="หน้าก่อนหน้า" disabled={currentPage === 1} onClick={() => setPage((current) => current - 1)} className={`${buttonClass} border`}><ChevronLeft className="h-4 w-4" /></button><span>{currentPage} / {totalPages}</span><button type="button" aria-label="หน้าถัดไป" disabled={currentPage === totalPages} onClick={() => setPage((current) => current + 1)} className={`${buttonClass} border`}><ChevronRight className="h-4 w-4" /></button></div></footer>
     </section>
 
     <Modal isOpen={Boolean(editor)} onClose={() => setEditor(null)} title={editor === 'new' ? 'เพิ่มนักศึกษาใหม่' : 'แก้ไขข้อมูลนักศึกษา'} maxWidth="4xl">

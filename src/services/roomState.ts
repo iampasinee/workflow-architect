@@ -1,12 +1,14 @@
-import type { ExamSession, Room, SeatAssignment } from '../types';
+import type { AuditLog, ExamSession, Room, SeatAssignment } from '../types';
 import type {
   ExamRoomRecord,
   PhysicalRoomRecord,
   RoomAction,
   RoomActionResult,
   RoomSeatRecord,
+  RoomPosition,
   RoomState,
 } from '../types/rooms';
+import { getEffectiveExamStatus } from './examStatus';
 
 export const readinessLabels = { ready: 'พร้อมใช้งาน', maintenance: 'บำรุงรักษา', inactive: 'ปิดใช้งาน' };
 export const physicalRoomStatusLabels = { active: 'เปิดใช้งาน', inactive: 'ปิดใช้งาน' };
@@ -20,6 +22,18 @@ export function rowLabel(row: number): string {
 }
 
 export const seatCode = (row: number, column: number) => `${rowLabel(row)}${String(column).padStart(2, '0')}`;
+export const positionKey = ({ row, column }: RoomPosition) => `${row}:${column}`;
+export const withinRoomLayout = ({ row, column }: RoomPosition, { rows, columns }: Pick<ExamRoomRecord, 'rows' | 'columns'>) =>
+  Number.isSafeInteger(row) && Number.isSafeInteger(column) && row >= 1 && column >= 1 && row <= rows && column <= columns;
+
+export const validRoomDimensions = (rows: number, columns: number) =>
+  [rows, columns].every((number) => Number.isInteger(number) && number >= 0 && number <= 100) &&
+  rows * columns <= 1000 && (rows === 0) === (columns === 0);
+
+export const roomPositions = ({ rows, columns }: Pick<ExamRoomRecord, 'rows' | 'columns'>): RoomPosition[] =>
+  validRoomDimensions(rows, columns)
+    ? Array.from({ length: rows * columns }, (_, index) => ({ row: Math.floor(index / columns) + 1, column: index % columns + 1 }))
+    : [];
 const newId = (kind: string) => `${kind}_${crypto.randomUUID()}`;
 const normalized = (value: string) => value.trim().toUpperCase();
 export const normalizeRoomCode = (value: string) => normalized(value).replace(/\s+/g, ' ');
@@ -169,7 +183,7 @@ export function seatHasExamReference(state: RoomState, seatId: string, exams: Ex
   return Boolean(seat && exams.some((exam) => exam.roomId === seat.roomId && assignments.some((item) => item.examId === exam.id && item.seatNo === seat.examSeatNo)));
 }
 
-export function applyRoomAction(state: RoomState, action: RoomAction, exams: ExamSession[] = [], assignments: SeatAssignment[] = []): RoomActionResult {
+export function applyRoomAction(state: RoomState, action: RoomAction, exams: ExamSession[] = [], assignments: SeatAssignment[] = [], audit: AuditLog[] = []): RoomActionResult {
   const fail = (error: string): RoomActionResult => ({ success: false, error });
   if (state.fixedFloorFour && (action.type === 'floor' || action.type === 'physicalRoom'
     || (action.type === 'room' && (!action.id || !state.rooms.some((room) => room.id === action.id && room.physicalRoomId === action.physicalRoomId)))
@@ -221,25 +235,61 @@ export function applyRoomAction(state: RoomState, action: RoomAction, exams: Exa
   } else if (action.type === 'layout') {
     const room = next.rooms.find((item) => item.id === action.roomId);
     if (!room || !activeRoom(room.id)) return fail('กรุณาเลือกห้องสอบที่พร้อมใช้งาน');
-    if (![action.rows, action.columns].every((number) => Number.isInteger(number) && number >= 0 && number <= 100) || action.rows * action.columns > 1000 || ((action.rows === 0) !== (action.columns === 0))) return fail('กำหนดผัง 1–100 แถว/คอลัมน์ รวมไม่เกิน 1,000 ที่นั่ง หรือ 0 × 0 เพื่อล้างผัง');
-    const removed = state.seats.filter((seat) => seat.roomId === room.id && (seat.row > action.rows || seat.column > action.columns));
-    if (removed.some((seat) => state.computers.some((device) => device.seatId === seat.id))) return fail('ไม่สามารถลดขนาดผังห้องได้ เนื่องจากมีเครื่องคอมพิวเตอร์ผูกกับที่นั่งที่จะถูกลบ กรุณาย้ายหรือนำเครื่องออกก่อน');
-    if (removed.some((seat) => seatHasExamReference(state, seat.id, exams, assignments))) return fail('ไม่สามารถลบที่นั่งที่มีประวัติการจัดสอบอ้างอิง');
-    next.seats = next.seats.filter((seat) => !removed.some((item) => item.id === seat.id));
-    for (let row = 1; row <= action.rows; row++) for (let column = 1; column <= action.columns; column++) {
-      if (!next.seats.some((seat) => seat.roomId === room.id && seat.row === row && seat.column === column)) next.seats.push({ id: newId('seat'), roomId: room.id, row, column, seatCode: seatCode(row, column), examSeatNo: `${rowLabel(row)}${column}` });
+    if (!validRoomDimensions(action.rows, action.columns)) return fail('กำหนดผัง 1–100 แถว/คอลัมน์ รวมไม่เกิน 1,000 ตำแหน่ง หรือ 0 × 0 เพื่อล้างผัง');
+    const edits = action.positions || [];
+    const byPosition = new Map(edits.map((position) => [positionKey(position), position.kind]));
+    if (byPosition.size !== edits.length || edits.some((position) => !withinRoomLayout(position, action) ||
+      (position.kind !== 'seat' && position.kind !== 'unused'))) return fail('ตำแหน่งในผังซ้ำหรืออยู่นอกขอบเขต');
+
+    const roomExams = exams.filter((exam) => exam.roomId === room.id);
+    const liveExams = roomExams.filter((exam) => getEffectiveExamStatus(exam) !== 'completed');
+    const roomSeats = state.seats.filter((seat) => seat.roomId === room.id);
+    const removed = roomSeats.filter((seat) => !withinRoomLayout(seat, action) || byPosition.get(positionKey(seat)) === 'unused');
+    const auditSeatIds = new Set(audit.flatMap(({ fromSeatId, toSeatId }) => [fromSeatId, toSeatId]));
+    for (const seat of removed) {
+      const device = state.computers.find((item) => item.seatId === seat.id);
+      if (device) return fail(`ไม่สามารถนำที่นั่ง ${seat.seatCode} ออกจากผังได้ มีเครื่อง ${device.computerCode} ผูกอยู่`);
+      if (auditSeatIds.has(seat.id) || seatHasExamReference(state, seat.id, roomExams, assignments)) return fail(`ไม่สามารถลบที่นั่ง ${seat.seatCode} ที่มีประวัติการจัดสอบอ้างอิง`);
+      if (liveExams.some(({ layout }) => !layout ||
+        (seat.row >= layout.firstRow && seat.row < layout.firstRow + layout.rows && seat.column <= layout.columns))) {
+        return fail(`ที่นั่ง ${seat.seatCode} อยู่ในพื้นที่ที่มีรอบสอบจองไว้`);
+      }
     }
+    const clipped = roomExams.find(({ layout }) => layout &&
+      (layout.firstRow + layout.rows - 1 > action.rows || layout.columns > action.columns) &&
+      (layout.firstRow + layout.rows - 1 <= room.rows && layout.columns <= room.columns));
+    if (clipped?.layout) return fail(`ผังใหม่ไม่ครอบคลุมตำแหน่ง ${seatCode(clipped.layout.firstRow + clipped.layout.rows - 1, clipped.layout.columns)} ที่รอบสอบอ้างอิง`);
+    if ((action.rows < room.rows || action.columns < room.columns) && liveExams.some((exam) => !exam.layout)) return fail('ไม่สามารถลดผังที่มีรอบสอบจองพื้นที่ทั้งห้อง');
+
+    const removedIds = new Set(removed.map(({ id }) => id));
+    const seatsByPosition = new Map(roomSeats.map((seat) => [positionKey(seat), seat]));
+    const unused = new Set((room.unusedPositions || []).map(positionKey));
+    next.seats = next.seats.filter((seat) => !removedIds.has(seat.id));
+    const nextUnused: RoomPosition[] = [];
+    for (const position of roomPositions(action)) {
+      const { row, column } = position;
+      const key = positionKey(position);
+      const edit = byPosition.get(key);
+      if (edit === 'unused' || (!edit && unused.has(key))) nextUnused.push(position);
+      else if (!seatsByPosition.has(key) && (edit === 'seat' || !withinRoomLayout(position, room))) {
+        next.seats.push({ id: newId('seat'), roomId: room.id, row, column, seatCode: seatCode(row, column), examSeatNo: `${rowLabel(row)}${column}` });
+      }
+    }
+    if (nextUnused.length) room.unusedPositions = nextUnused;
+    else delete room.unusedPositions;
     room.rows = action.rows;
     room.columns = action.columns;
   } else if (action.type === 'computer') {
     const old = state.computers.find((item) => item.id === action.id);
     if (action.id && !old) return fail('ไม่พบเครื่องคอมพิวเตอร์');
     const values = { computerCode: action.computerCode.trim(), serialNumber: action.serialNumber.trim(), ipAddress: action.ipAddress.trim(), macAddress: normalizeMac(action.macAddress) };
-    if (!values.computerCode || !values.serialNumber || values.computerCode.length > 80 || values.serialNumber.length > 120) return fail('กรุณาระบุหมายเลขเครื่องและ Serial Number ให้ครบถ้วน');
+    const legacyStatusUpdate = old && !old.serialNumber && old.status !== action.status && old.seatId === action.seatId &&
+      old.computerCode === values.computerCode && old.ipAddress === values.ipAddress && normalizeMac(old.macAddress) === values.macAddress;
+    if (!values.computerCode || (!values.serialNumber && !legacyStatusUpdate) || values.computerCode.length > 80 || values.serialNumber.length > 120) return fail('กรุณาระบุหมายเลขเครื่องและ Serial Number ให้ครบถ้วน');
     if (!validIp(values.ipAddress)) return fail('IP Address ไม่ถูกต้อง กรุณาระบุ IPv4');
     if (!/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(values.macAddress)) return fail('MAC Address ไม่ถูกต้อง');
     for (const key of ['computerCode', 'serialNumber', 'ipAddress', 'macAddress'] as const) {
-      if (state.computers.some((item) => item.id !== action.id && normalized(key === 'macAddress' ? normalizeMac(item[key]) : item[key]) === normalized(values[key]))) return fail(`${({ computerCode: 'หมายเลขเครื่อง', serialNumber: 'Serial Number', ipAddress: 'IP Address', macAddress: 'MAC Address' })[key]} ซ้ำในระบบ`);
+      if (values[key] && state.computers.some((item) => item.id !== action.id && normalized(key === 'macAddress' ? normalizeMac(item[key]) : item[key]) === normalized(values[key]))) return fail(`${({ computerCode: 'หมายเลขเครื่อง', serialNumber: 'Serial Number', ipAddress: 'IP Address', macAddress: 'MAC Address' })[key]} ซ้ำในระบบ`);
     }
     if (!Object.hasOwn(readinessLabels, action.status)) return fail('สถานะเครื่องไม่ถูกต้อง');
     if (action.seatId) {
@@ -251,7 +301,8 @@ export function applyRoomAction(state: RoomState, action: RoomAction, exams: Exa
       if (state.computers.some((item) => item.id !== action.id && item.seatId === action.seatId)) return fail('ที่นั่งนี้มีเครื่องคอมพิวเตอร์แล้ว');
     } else if (!old) return fail('กรุณาเลือกที่นั่งสำหรับเครื่องใหม่');
     else if (action.floorId || action.roomId) return fail('กรุณาเลือกที่นั่ง หรือนำเครื่องออกจากที่นั่งอย่างชัดเจน');
-    if (old?.seatId && seatHasExamReference(state, old.seatId, exams, assignments) && (old.seatId !== action.seatId || Object.keys(values).some((key) => {
+    if (old && (audit.some((event) => event.fromDeviceId === old.id || event.toDeviceId === old.id) ||
+      (old.seatId && seatHasExamReference(state, old.seatId, exams, assignments))) && (old.seatId !== action.seatId || Object.keys(values).some((key) => {
       if (key === 'serialNumber' && !old.serialNumber) return false;
       return values[key as keyof typeof values] !== old[key as keyof typeof values];
     }))) return fail('เครื่องนี้มีประวัติการจัดสอบอ้างอิง ไม่สามารถย้ายหรือเปลี่ยนข้อมูลประจำเครื่องได้');
@@ -270,7 +321,8 @@ export function applyRoomAction(state: RoomState, action: RoomAction, exams: Exa
       next.rooms = next.rooms.filter((item) => item.id !== action.id);
     } else {
       const device = state.computers.find((item) => item.id === action.id)!;
-      if (device.seatId && seatHasExamReference(state, device.seatId, exams, assignments)) return fail('ไม่สามารถลบเครื่องที่มีประวัติการจัดสอบอ้างอิง');
+      if (audit.some((event) => event.fromDeviceId === device.id || event.toDeviceId === device.id) ||
+        (device.seatId && seatHasExamReference(state, device.seatId, exams, assignments))) return fail('ไม่สามารถลบเครื่องที่มีประวัติการจัดสอบอ้างอิง');
       next.computers = next.computers.filter((item) => item.id !== action.id);
     }
   }

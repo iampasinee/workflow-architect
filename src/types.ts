@@ -213,6 +213,7 @@ export interface ExamLayout {
 }
 
 export interface ExamSession {
+  submissionPolicyLocked?: boolean;
   sectionResolution?: 'missing' | 'ambiguous';
   sectionId?: string;
   id: string;
@@ -232,6 +233,7 @@ export interface ExamSession {
   roomId: string;
   format: ExamFormat;
   fileRequirements: {
+    questionRequirements?: import('./types/questionSubmission').QuestionSubmissionRequirement[];
     acceptedExtensions: string[]; // e.g. ['.zip', '.py']
     maxSizeMb: number;
     filenamePattern: string; // e.g. "{studentCode}_final"
@@ -257,6 +259,8 @@ export interface SeatAssignment {
 export interface SubmittedFile {
   questionNumber?: number;
   uploadId?: string;
+  originalName?: string;
+  extension?: string;
   fileName: string;
   sizeKb: number;
   submittedAt: string;
@@ -266,6 +270,7 @@ export interface SubmittedFile {
 }
 
 export interface Submission {
+  questionCompliance?: import('./types/questionSubmission').SubmissionCompliance;
   id: string;
   examId: string;
   studentId: string;
@@ -288,6 +293,9 @@ export interface Violation {
 
 export interface AuditLog {
   actorId?: string;
+  sectionId?: string;
+  studentIds?: string[];
+  rosterSource?: 'manual' | 'csv';
   actorRole?: Role;
   eventType?: string;
   scope?: 'room' | 'student';

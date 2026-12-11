@@ -12,7 +12,7 @@ export function openingDialog(page: Page) {
 }
 
 export async function advanceOpening(dialog: Locator) {
-  await dialog.getByRole('button', { name: 'ถัดไป', exact: true }).click();
+  await dialog.getByRole('button', { name: /^ถัดไป/ }).click();
 }
 
 export async function selectPrimaryTeacher(dialog: Locator, query = 'tch_0001') {
@@ -27,18 +27,20 @@ export async function openSectionRowAction(page: Page, row: Locator, action: str
 }
 
 export async function createOneSection(dialog: Locator) {
-  await advanceOpening(dialog);
   await selectPrimaryTeacher(dialog);
-  for (let step = 0; step < 4; step++) await advanceOpening(dialog);
+  for (let step = 0; step < 2; step++) await advanceOpening(dialog);
   await dialog.getByRole('button', { name: 'ยืนยันเปิด 1 ตอนเรียน' }).click();
   await expect(dialog).toBeHidden();
 }
 
 export async function configureOneCohort(page: Page, courseCode: string, group: string) {
   await page.getByRole('tab', { name: 'ตอนเรียน', exact: true }).click();
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
   const row = page.getByRole('row').filter({ hasText: courseCode });
   await openSectionRowAction(page, row, 'จัดการรายชื่อนักศึกษา');
-  const roster = page.getByRole('dialog', { name: 'จัดการรายชื่อนักศึกษา' });
+  await page.getByRole('dialog', { name: 'จัดการรายชื่อนักศึกษา' }).getByRole('button', { name: 'จัดการกลุ่มและข้อยกเว้นเดิม' }).click();
+  const roster = page.getByRole('dialog', { name: 'จัดการกลุ่มและข้อยกเว้นเดิม' });
   await roster.getByRole('checkbox', { name: group, exact: true }).check();
   await roster.getByRole('button', { name: 'บันทึกรายชื่อ' }).click();
   await expect(roster).toBeHidden();

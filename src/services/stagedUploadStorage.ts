@@ -141,9 +141,24 @@ export const getStagedUploads = (sessionKey: string) =>
     request.onsuccess = () => result(request.result);
   });
 
-export const saveQuestionFiles = (records: StagedUploadRecord[]) =>
+export const hasExamStagedFiles = (examId: string) =>
+  runTransaction<boolean>(STORE_NAME, 'readonly', (store, result) => {
+    const prefix = `${examId}:`;
+    const request = store.index(SESSION_INDEX).openKeyCursor(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+    request.onsuccess = () => result(request.result !== null);
+  });
+
+export const saveQuestionFiles = (records: StagedUploadRecord[], guard?: (current: StagedUploadRecord[]) => boolean) =>
   runTransaction<void>(STORE_NAME, 'readwrite', (store) => {
-    for (const record of records) store.put(record);
+    const write = () => records.forEach((record) => store.put(record));
+    if (!guard || !records.length) { write(); return; }
+    const request = store.index(SESSION_INDEX).getAll(records[0].sessionKey);
+    request.onsuccess = () => {
+      try {
+        if (guard(request.result)) write();
+        else store.transaction.abort();
+      } catch { store.transaction.abort(); }
+    };
   });
 
 export const saveStagedUpload = (record: StagedUploadRecord) => saveQuestionFiles([record]);

@@ -7,8 +7,39 @@ async function openAdminCourses(page: import('@playwright/test').Page) {
   await page.goto('/');
   await page.getByRole('button', { name: /ผู้ดูแลระบบส่วนกลาง/ }).click();
   await page.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' }).getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
-  await page.getByRole('tab', { name: /ตอนเรียน/ }).click();
+  await page.getByRole('tab', { name: 'ตอนเรียน', exact: true }).click();
+  await page.getByLabel('ปีการศึกษา', { exact: true }).selectOption('');
+  await page.getByLabel('ภาคการศึกษา', { exact: true }).selectOption('');
 }
+
+test('Admin removing a Co-Teacher blocks saving the open Teacher draft', async ({ page }, info) => {
+  await page.clock.setFixedTime(new Date('2026-01-15T05:00:00Z'));
+  await installFixture(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: /อาจารย์คุมสอบ/ }).click();
+  await page.getByRole('navigation', { name: 'เมนูอาจารย์ผู้สอน' }).getByRole('button', { name: 'จัดการสอบ', exact: true }).click();
+  await page.getByRole('button', { name: 'สร้างการสอบ', exact: true }).first().click();
+  await page.getByLabel('รายวิชา *').selectOption('crs_0001');
+  await page.getByLabel('Section *').selectOption('fixture-section-period-2');
+  const exams = await readStored(page, 'securelab_exams');
+  const admin = await page.context().newPage();
+  try {
+    await openAdminCourses(admin);
+    const row = admin.getByRole('row').filter({ hasText: 'CS301' }).filter({ hasText: 'ภาคเรียนที่ 2 / 2568' });
+    await openSectionRowAction(admin, row, 'แก้ไข');
+    const dialog = admin.getByRole('dialog', { name: 'แก้ไขตอนเรียน' });
+    await dialog.getByRole('checkbox', { name: /Anucha Wichaidee/ }).uncheck();
+    await dialog.getByRole('button', { name: 'เปิดตอนเรียน' }).click();
+    await expect(dialog).toBeHidden();
+    const courses = await readStored<Course[]>(admin, 'securelab_courses');
+    expect(courses[0].sections.find(({ id }) => id === 'fixture-section-period-2')?.coTeacherIds).not.toContain('tch_0001');
+    await page.getByRole('button', { name: 'บันทึกร่าง' }).click();
+    await expect(page.getByText('บันทึกร่างไม่สำเร็จ', { exact: true })).toBeVisible();
+    expect(await readStored(page, 'securelab_teacher_exam_drafts_v1')).toBeNull();
+    expect(await readStored(page, 'securelab_exams')).toEqual(exams);
+    await page.screenshot({ path: info.outputPath('stale-teacher-draft.png') });
+  } finally { await admin.close(); }
+});
 
 for (const status of ['upcoming', 'in_progress', 'completed'] as const) {
   test(`Admin rejects ${status} Exam Section reassignment without partial persistence`, async ({ page }) => {

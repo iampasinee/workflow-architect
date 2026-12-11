@@ -19,6 +19,7 @@ interface ExamDetailPageProps {
   teachers: Teacher[];
   now: Date;
   onBack: () => void;
+  onViewSeats?: () => void;
   onEdit: (exam: ExamSession) => void;
 }
 
@@ -87,7 +88,7 @@ const offlinePolicyLabels: Array<[keyof ExamPolicy['offline'], string]> = [
 ];
 
 export const ExamDetailPage: React.FC<ExamDetailPageProps> = ({
-  detail, academicState, rooms, students, teachers, now, onBack, onEdit,
+  detail, academicState, rooms, students, teachers, now, onBack, onEdit, onViewSeats,
 }) => {
   const { exam, course, section } = detail;
   const room = rooms.find((candidate) => candidate.id === exam.roomId);
@@ -112,6 +113,7 @@ export const ExamDetailPage: React.FC<ExamDetailPageProps> = ({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={status === 'in_progress' ? 'success' : status === 'upcoming' ? 'warning' : 'neutral'}>{examStatusLabels[status]}</Badge>
+          {onViewSeats && room && <button type="button" onClick={onViewSeats} className="inline-flex min-h-9 items-center rounded-xl border border-gray-200 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600">ดูผังที่นั่งสอบ</button>}
           {editable && <button type="button" onClick={() => onEdit(exam)} className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"><Edit2 className="h-4 w-4" />แก้ไขการสอบ</button>}
         </div>
       </div>
