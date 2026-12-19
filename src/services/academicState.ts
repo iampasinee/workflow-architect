@@ -480,6 +480,7 @@ export const validateAcademicInput = (
   tier: AcademicTier,
   input: AcademicInput,
   id?: string,
+  currentAcademicYear = academicSettings.currentAcademicYear,
 ): string | undefined => {
   const existing = state[tier].find((record) => record.id === id);
   const effectiveCode = tier === 'classGroups'
@@ -493,7 +494,7 @@ export const validateAcademicInput = (
   if (tier === 'majors' && !state.departments.some((department) => department.id === input.departmentId)) return 'กรุณาเลือกภาควิชา';
   if (tier === 'classGroups') {
     if (!input.majorId || !state.majors.some((major) => major.id === input.majorId)) return 'กรุณาเลือกสาขาวิชา';
-    if (!Number.isSafeInteger(input.admissionYear) || !input.admissionYear || input.admissionYear < 2500 || input.admissionYear > academicSettings.currentAcademicYear) return 'กรุณาเลือกปีที่เข้าศึกษาที่ถูกต้อง';
+    if (!Number.isSafeInteger(input.admissionYear) || !input.admissionYear || input.admissionYear < 2500 || input.admissionYear > currentAcademicYear) return 'กรุณาเลือกปีที่เข้าศึกษาที่ถูกต้อง';
     if (!/^[A-Z0-9-]{1,30}$/.test(effectiveCode)) return 'ไม่สามารถสร้างรหัสกลุ่มได้ กรุณาตรวจสอบสาขาวิชาและปีที่เข้าศึกษา';
   }
   if (tier === 'departments' && (!existing || !('facultyId' in existing) || existing.facultyId !== input.facultyId) &&

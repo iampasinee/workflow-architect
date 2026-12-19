@@ -24,7 +24,7 @@ def current(owner_engine):
 def test_migrate_upgrade_downgrade_again_and_no_domain_tables(owner_engine):
     config = Config(BACKEND / "alembic.ini")
     assert current(owner_engine) == WP23_REVISION
-    command.upgrade(config, "head")
+    command.upgrade(config, WP23_REVISION)
     assert current(owner_engine) == WP23_REVISION
     command.downgrade(config, "0001_foundation")
     assert current(owner_engine) == "0001_foundation"
@@ -36,7 +36,7 @@ def test_migrate_upgrade_downgrade_again_and_no_domain_tables(owner_engine):
     try:
         assert current(owner_engine) is None
     finally:
-        command.upgrade(config, "head")
+        command.upgrade(config, WP23_REVISION)
     assert current(owner_engine) == WP23_REVISION
     with owner_engine.connect() as connection:
         names = (
@@ -67,7 +67,7 @@ def downgrade():
     config = Config(BACKEND / "alembic.ini")
     config.set_main_option("script_location", str(entry))
     with pytest.raises(IntegrityError) as failed:
-        command.upgrade(config, "head")
+        command.upgrade(config, "0002_deliberate_failure")
     assert failed.value.orig.sqlstate == "23505"
     assert current(owner_engine) == WP23_REVISION
     with owner_engine.connect() as connection:

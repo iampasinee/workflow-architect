@@ -338,6 +338,7 @@ test('question policy preserves simple legacy behavior and round-trips independe
   const state = createEmptyExamWizardState();
   assert.equal(examWizardToSession(state).fileRequirements.questionRequirements, undefined);
   const draft = { ...state, questionCount: 5, acceptedExtensions: ['.zip', '.pdf', '.py'],
+    extensionMode: undefined, questionPolicyEnabled: undefined,
     questionRequirements: [
       { questionNumber: 1, fileCount: { mode: 'exact' as const, count: 2 } },
       { questionNumber: 2, allowedExtensions: ['.PDF', '.pdf', '.py'] },
@@ -354,7 +355,8 @@ test('question policy preserves simple legacy behavior and round-trips independe
 });
 
 test('question policy detects unsupported extensions, invalid counts, duplicate questions and impossible totals', () => {
-  const state = { ...createEmptyExamWizardState(), questionCount: 2, acceptedExtensions: ['.py', '.pdf'], requiredFileCount: 4 };
+  const state = { ...createEmptyExamWizardState(), questionCount: 2, acceptedExtensions: ['.py', '.pdf'], requiredFileCount: 4,
+    extensionMode: undefined, questionPolicyEnabled: undefined };
   const invalid = [
     [{ questionNumber: 0 }],
     [{ questionNumber: 3 }],
@@ -373,6 +375,7 @@ test('question policy detects unsupported extensions, invalid counts, duplicate 
 
 test('file admission checks association, original suffix and size independently of completeness', () => {
   const exam = examWizardToSession({ ...createEmptyExamWizardState(), questionCount: 2, acceptedExtensions: ['.py', '.pdf', '.zip'],
+    extensionMode: undefined, questionPolicyEnabled: undefined,
     maxSizeMb: 1, questionRequirements: [
       { questionNumber: 1, allowedExtensions: ['.py', '.pdf'], fileCount: { mode: 'exact', count: 2 },
         requiredExtensionCounts: [{ extension: '.py', count: 1 }, { extension: '.pdf', count: 1 }] },
@@ -392,4 +395,33 @@ test('file admission checks association, original suffix and size independently 
   assert.match(check.questions[0].issues.join(' '), /\.pdf/);
   assert.match(check.questions[1].issues.join(' '), /ขาดไฟล์/);
   assert.equal(submissionCompliance(exam, [python, { ...python, originalName: 'report.pdf' }, { ...python, questionNumber: 2 }]).status, 'complete');
+});
+
+test('inherited questions follow the current global extensions and keep their exact count', () => {
+  const exam = {
+    questionCount: 1,
+    fileRequirements: {
+      ...createEmptyExamWizardState(), extensionMode: 'allow_list' as const, questionPolicyEnabled: true,
+      acceptedExtensions: ['.pdf'], requiredFileCount: 1,
+      questionRequirements: [{ questionNumber: 1, extensionMode: 'inherit_global' as const,
+        fileCount: { mode: 'exact' as const, count: 2 }, allowedExtensions: ['.py'] }],
+    },
+  };
+  const pdf = { questionNumber: 1, originalName: 'answer.pdf', sizeBytes: 10 };
+  const python = { ...pdf, originalName: 'answer.py' };
+  assert.equal(questionPolicyError(exam), undefined);
+  assert.equal(submissionCompliance(exam, [pdf, pdf]).status, 'complete');
+  assert.equal(submissionCompliance(exam, [pdf, python]).status, 'incomplete');
+  assert.equal(submissionCompliance(exam, [pdf]).status, 'incomplete');
+  const all = { ...exam, fileRequirements: { ...exam.fileRequirements, extensionMode: 'allow_all' as const } };
+  assert.equal(submissionCompliance(all, [pdf, python]).status, 'complete');
+  const row = { ...exam.fileRequirements.questionRequirements[0], extensionMode: 'custom_allow_list' as const };
+  const explicit = { ...all, fileRequirements: { ...all.fileRequirements, questionRequirements: [row] } };
+  const previousWP30 = { ...all, fileRequirements: { ...all.fileRequirements, questionRequirements: [{ ...row, extensionMode: undefined }] } };
+  assert.equal(submissionPolicyChanged(previousWP30, explicit), false);
+  assert.match(questionPolicyError({ ...exam, fileRequirements: { ...exam.fileRequirements, questionRequirements: [row] } })!, /\.py/);
+  assert.equal(answerFileError({ ...all, fileRequirements: { ...all.fileRequirements, questionRequirements: [row] } }, python), undefined);
+  assert.match(questionPolicyError({ ...all, fileRequirements: { ...all.fileRequirements,
+    questionRequirements: [{ ...row, allowedExtensions: [] }],
+  } })!, /อย่างน้อย/);
 });

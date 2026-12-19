@@ -52,11 +52,13 @@ const emptyChoice = (): AcademicStructureChoice => ({
   status: 'active',
 });
 
-export const createAcademicStructureWizardDraft = (): AcademicStructureWizardDraft => ({
+export const createAcademicStructureWizardDraft = (
+  currentAcademicYear = academicSettings.currentAcademicYear,
+): AcademicStructureWizardDraft => ({
   faculty: emptyChoice(),
   department: emptyChoice(),
   major: emptyChoice(),
-  admissionYear: academicSettings.currentAcademicYear,
+  admissionYear: currentAcademicYear,
   groupCount: 1,
 });
 
@@ -86,6 +88,7 @@ export const buildAcademicStructureTransaction = (
   source: AcademicState,
   draft: AcademicStructureWizardDraft,
   throughStep: 1 | 2 | 3 | 4 | 5 = 5,
+  currentAcademicYear = academicSettings.currentAcademicYear,
 ): AcademicStructureTransactionResult => {
   let state = source;
   let faculty: AcademicStructureWizardRecord;
@@ -138,7 +141,7 @@ export const buildAcademicStructureTransaction = (
   if (throughStep === 3) return { state, faculty, department, major, groupCodes: [] };
 
   const yearResult = draft.admissionYear
-    ? calculateYearLevelFromAdmissionYear(draft.admissionYear, academicSettings.currentAcademicYear)
+    ? calculateYearLevelFromAdmissionYear(draft.admissionYear, currentAcademicYear)
     : undefined;
   if (!yearResult?.isValid) return failure('กรุณาเลือกปีที่เข้าศึกษาที่ถูกต้อง', 4);
   if (!Number.isSafeInteger(draft.groupCount) || draft.groupCount < 1 || draft.groupCount > 20) {
@@ -157,7 +160,7 @@ export const buildAcademicStructureTransaction = (
       majorId: major.id,
       admissionYear: draft.admissionYear,
     });
-    const error = validateAcademicInput(state, 'classGroups', input);
+    const error = validateAcademicInput(state, 'classGroups', input, undefined, currentAcademicYear);
     if (error) return failure(`กลุ่มเรียนลำดับที่ ${index + 1}: ${error}`, 4);
     state = saveAcademicState(state, 'classGroups', input);
     groupCodes.push(state.classGroups.at(-1)!.code);

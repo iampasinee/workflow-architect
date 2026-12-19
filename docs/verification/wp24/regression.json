@@ -1,0 +1,72 @@
+{
+  "backend": [
+    "56 passed, 2 warnings in 43.92s",
+    "56 passed, 2 warnings in 44.02s"
+  ],
+  "backend_exit_codes": [
+    0,
+    0
+  ],
+  "frontend_statuses": [
+    "test:academic 0",
+    "test:auth 0",
+    "test:courses 0",
+    "test:monitoring 0",
+    "test:exam-status 0",
+    "test:demo-time 0",
+    "test:student-demo 0",
+    "test:file-preview 0",
+    "test:archive-preview 0",
+    "test:final-confirmation 0",
+    "test:prepared-files 0",
+    "test:student-navigation 0",
+    "test:exam-wizard 0",
+    "test:exam-management 0",
+    "test:exam-detail 0",
+    "test:exam-roster 0",
+    "test:rooms 0",
+    "test:exam-commands 0",
+    "test:audit 0",
+    "test:persistence 0",
+    "lint 0",
+    "check:persistence 0",
+    "build 0",
+    "build:real 0",
+    "test:e2e 0"
+  ],
+  "frontend_domain_total": 279,
+  "frontend_domain_results": {
+    "test-academic": 30,
+    "test-archive-preview": 9,
+    "test-audit": 2,
+    "test-auth": 23,
+    "test-courses": 63,
+    "test-demo-time": 5,
+    "test-exam-commands": 9,
+    "test-exam-detail": 6,
+    "test-exam-management": 13,
+    "test-exam-roster": 10,
+    "test-exam-status": 5,
+    "test-exam-wizard": 25,
+    "test-file-preview": 11,
+    "test-final-confirmation": 2,
+    "test-monitoring": 13,
+    "test-persistence": 13,
+    "test-prepared-files": 3,
+    "test-rooms": 30,
+    "test-student-demo": 4,
+    "test-student-navigation": 3
+  },
+  "prototype_chromium": "113 passed (4.9m)",
+  "real_chromium": "1 passed (19.8s)",
+  "source": [
+    "Frontend 130B11FCBCB3BDB0FBFA14967083343F80797720CD333C9CA13D4EAD8D1BD4B8",
+    "Backend 3C7AC737004081083E2744BBAA1FED1C90C9064E1B3D13E95102AC1BAB1C6686"
+  ],
+  "test_fingerprints": {
+    "backend": "E3352C4915FEEF1D7A76FC9836208A386D1D0DF6507080935E72290AF602FAF9",
+    "prototype_and_real": "E0B5214D2AC80E9DC046C4D27237A5BE9E1AA41585BA1BEC4F9E4C93097C1109"
+  },
+  "before_after_source_match": true,
+  "backend_run_before_chromium": true
+}

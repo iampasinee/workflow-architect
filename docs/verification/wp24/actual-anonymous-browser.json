@@ -1,0 +1,8 @@
+{
+  "url": "http://127.0.0.1:3001/",
+  "anonymous_session_status": 401,
+  "code": "AUTH_REQUIRED",
+  "login_form_visible": true,
+  "mock_demo_control_count": 0,
+  "actual_owner_credential_accessed": false
+}

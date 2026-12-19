@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ExamSession } from '../../types';
-import { fileCountLabels, getExamQuestionCount, resolveQuestionPolicy } from '../../services/questionSubmission';
+import { fileCountLabels, getExamQuestionCount, questionExtensionModeLabels, resolveQuestionPolicy } from '../../services/questionSubmission';
 
 const pageSize = 10;
 
@@ -20,7 +20,10 @@ export function QuestionRequirementsTable({ exam }: { exam: Pick<ExamSession, 'q
           return <tr key={number} className="border-t border-slate-200 [&>td]:p-2">
             <td className="font-mono">{number}</td>
             <td>{policy.count ? `${fileCountLabels[policy.count.mode]} ${policy.count.count} ไฟล์` : 'ใช้ข้อกำหนดทั่วไป'}</td>
-            <td className="font-mono">{policy.extensions.join(', ') || '—'}</td>
+            <td>
+              <div className={policy.allowAll ? undefined : 'font-mono'}>{policy.allowAll ? 'อนุญาตทุกนามสกุลไฟล์' : policy.extensions.join(', ') || '—'}</div>
+              {exam.fileRequirements.extensionMode && <div className="text-slate-600">{questionExtensionModeLabels[policy.extensionMode]}</div>}
+            </td>
             <td>{policy.quantities.map(({ extension, count: quantity }) => `${extension} อย่างน้อย ${quantity} ไฟล์`).join(' · ') || '—'}</td>
           </tr>;
         })}</tbody>

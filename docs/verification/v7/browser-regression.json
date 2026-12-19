@@ -1,0 +1,30 @@
+{
+  "prototype": {
+    "command": "npm.cmd run test:e2e -- --workers=2 --output <disposable-artifacts-directory>",
+    "passed": 113,
+    "failed": 0,
+    "skipped": 0,
+    "retries": 0,
+    "flaky": 0,
+    "duration_minutes": 8.4,
+    "exit_code": 0
+  },
+  "real_wp24_authentication": {
+    "command": "npx.cmd playwright test --config playwright.real.config.ts wp24.spec.ts --output <disposable-artifacts-directory>",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "retries": 0,
+    "exit_code": 0
+  },
+  "real_wp25_academic": {
+    "command": "npx.cmd playwright test --config playwright.real.config.ts wp25-academic.spec.ts --output <disposable-artifacts-directory>",
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "retries": 0,
+    "exit_code": 0
+  },
+  "real_cross_role": "NOT_RUN",
+  "actual_user_browser_storage_accessed": false
+}

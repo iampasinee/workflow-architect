@@ -1,0 +1,82 @@
+{
+  "application_revision": "0006_wp26_lifecycle",
+  "disposable_schema": {
+    "revision": "0008_wp28_section_assignments",
+    "base_tables_excluding_alembic": 24,
+    "tables": [
+      "account",
+      "account_activation",
+      "account_session",
+      "admin_profile",
+      "audit_event",
+      "auth_rate_bucket",
+      "bootstrap_installation",
+      "class_group",
+      "class_group_counter",
+      "course",
+      "course_period",
+      "department",
+      "faculty",
+      "floor",
+      "idempotency_record",
+      "import_batch",
+      "major",
+      "password_credential",
+      "password_recovery",
+      "physical_room",
+      "section",
+      "section_teacher",
+      "student_profile",
+      "teacher_profile"
+    ]
+  },
+  "candidate_image": "sha256:da9c32347e0668fa53a992910fb61aa5f1366d2ba16cbd63cfd4c1632555c50c",
+  "candidate_image_source_files_verified": 39,
+  "candidate_image_lock_sha256": "2d250514e823aad10950624bb9c2807d50ec7ece3ab4103cd97435ef26f31113",
+  "backend_source": {
+    "files": 58,
+    "sha256": "e1fa3a5fda7436d301a27aa3658268246a5723e70803244b40ea0a4491e1ef6f"
+  },
+  "backend_tests": {
+    "files": 15,
+    "sha256": "e613c1ccdc47bd56fb356e8e5d6a1bd5c18eb078bd864661a08a10cac93966b2"
+  },
+  "frontend_source": {
+    "files": 163,
+    "sha256": "275322d5156d6ac3b5e82dccb8b3ebead2d38bc90450aac2faf0673c762d4ded"
+  },
+  "real_browser_tests": {
+    "files": 5,
+    "sha256": "934a6e0cff93f3798320b79d3ea763fcf0844b1bcb33509d23f615e0edbbf454"
+  },
+  "backend_full_sequential": [
+    {
+      "passed": 82,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 2,
+      "duration_seconds": 91.68
+    },
+    {
+      "passed": 82,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 2,
+      "duration_seconds": 92.09
+    }
+  ],
+  "prototype_targeted_chromium": {
+    "passed": 20,
+    "failed": 0,
+    "workers": 2
+  },
+  "real_chromium": {
+    "wp27_catalog_passed": true,
+    "wp28_wizard_and_teaching_csv_passed": true
+  },
+  "teaching_xlsx_postgresql": {
+    "passed": true,
+    "leading_zero_course_code_preserved": true
+  },
+  "application_acceptance": "WP26_ONLY"
+}

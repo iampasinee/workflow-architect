@@ -10,7 +10,8 @@ import {
   seatCode,
   withinRoomLayout,
 } from '../../services/roomState';
-import type { ComputerDeviceRecord, DeviceReadiness, PhysicalRoomRecord, RoomAction, RoomPosition, RoomPositionEdit, RoomSeatRecord } from '../../types/rooms';
+import type { ComputerDeviceRecord, DeviceReadiness, PhysicalRoomRecord, RoomAction, RoomActionResult, RoomPosition, RoomPositionEdit, RoomSeatRecord, RoomState } from '../../types/rooms';
+import type { Room } from '../../types';
 import { availableExamSeats } from '../../services/examLayout';
 import { Modal } from '../common/Modal';
 
@@ -35,6 +36,17 @@ function DataTable({ headings, children, emptyMessage }: { headings: string[]; c
 
 export const RoomComputerSetup: React.FC = () => {
   const { roomState: state, rooms, manageRooms, activeAdminRoute } = useApp();
+  return <RoomComputerSetupView state={state} rooms={rooms} manageRooms={manageRooms} activeAdminRoute={activeAdminRoute} />;
+};
+
+export function RoomComputerSetupView({ state, rooms, manageRooms, activeAdminRoute, busy, realCapacity }: {
+  state: RoomState;
+  rooms: Room[];
+  manageRooms: (action: RoomAction) => RoomActionResult | Promise<RoomActionResult>;
+  activeAdminRoute: string;
+  busy?: boolean;
+  realCapacity?: ReadonlyMap<string, number>;
+}) {
   const [tab, setTab] = useState<'rooms' | 'layout' | 'computers'>(activeAdminRoute === 'A5' ? 'computers' : 'rooms');
   const [floorId, setFloorId] = useState(state.floors[0]?.id || '');
   const [selectedPhysicalRoomId, setSelectedPhysicalRoomId] = useState('');
@@ -60,14 +72,14 @@ export const RoomComputerSetup: React.FC = () => {
   const roomDevices = selectedRoom ? roomComputers(selectedRoom.id) : [];
   const devicesBySeat = new Map<string | null, ComputerDeviceRecord>(roomDevices.map((device) => [device.seatId, device] as const));
   const seatsByPosition = new Map<string, RoomSeatRecord>((selectedRoom ? roomSeats(selectedRoom.id) : []).map((seat) => [positionKey(seat), seat] as const));
-  const unusedPositions = new Set(selectedRoom?.unusedPositions?.map(positionKey));
+  const unusedPositions = new Map(selectedRoom?.unusedPositions?.map(position => [positionKey(position), position.kind || 'unused'] as const));
   const editsByPosition = new Map(positionEdits.map((position) => [positionKey(position), position.kind]));
   const grid = selectedRoom && gridDimensions ? roomPositions(gridDimensions).map((position) => {
     const key = positionKey(position);
     const seat = seatsByPosition.get(key);
     const device = seat && devicesBySeat.get(seat.id);
     const edit = isEditingLayout && editsByPosition.get(key);
-    const kind = edit || (seat || !withinRoomLayout(position, selectedRoom) ? 'seat' : unusedPositions.has(key) ? 'unused' : 'unset');
+    const kind = edit || (seat || !withinRoomLayout(position, selectedRoom) ? 'seat' : unusedPositions.get(key) ?? 'unset');
     return { ...position, key, seat, device, kind, label: seatCode(position.row, position.column) };
   }) : [];
   const selectedCell = grid.find((cell) => selectedPosition && cell.key === positionKey(selectedPosition));
@@ -116,10 +128,10 @@ export const RoomComputerSetup: React.FC = () => {
     setLayoutError('');
     setIsEditingLayout(false);
   };
-  const commitLayout = () => {
-    if (!selectedRoom) return;
+  const commitLayout = async () => {
+    if (!selectedRoom || busy) return;
     const positions = positionEdits.filter((position) => withinRoomLayout(position, dimensions));
-    const result = manageRooms({ type: 'layout', roomId: selectedRoom.id, ...dimensions, positions });
+    const result = await manageRooms({ type: 'layout', roomId: selectedRoom.id, ...dimensions, positions });
     setReviewReduction(false);
     setLayoutError(result.error || '');
     if (result.success) setIsEditingLayout(false);
@@ -129,7 +141,7 @@ export const RoomComputerSetup: React.FC = () => {
     event.preventDefault();
     if (!selectedRoom) return;
     if (dimensions.rows < selectedRoom.rows || dimensions.columns < selectedRoom.columns ||
-      positionEdits.some((position) => position.kind === 'unused' && seatsByPosition.has(positionKey(position)))) {
+      positionEdits.some((position) => position.kind !== 'seat' && seatsByPosition.has(positionKey(position)))) {
       setReviewReduction(true);
     } else commitLayout();
   }
@@ -141,7 +153,7 @@ export const RoomComputerSetup: React.FC = () => {
     setLayoutError('');
   }
 
-  const openEditor = (kind: EditorKind, id?: string, seatId?: string) => {
+  const openEditor = (kind: EditorKind, id?: string, seatId?: string, physicalRoom?: PhysicalRoomRecord) => {
     setError('');
     setEditor({ kind, id });
     const examRoom = state.rooms.find((item) => item.id === id);
@@ -152,8 +164,8 @@ export const RoomComputerSetup: React.FC = () => {
     const deviceRoomPath = deviceRoom ? resolveExamRoom(state, deviceRoom) : undefined;
     setForm({
       ...emptyForm,
-      floorId: examRoomPath?.floor?.id || deviceRoomPath?.floor?.id || floorId,
-      physicalRoomId: examRoom?.physicalRoomId || '',
+      floorId: examRoomPath?.floor?.id || deviceRoomPath?.floor?.id || physicalRoom?.floorId || floorId,
+      physicalRoomId: examRoom?.physicalRoomId || physicalRoom?.id || '',
       roomId: deviceRoom?.id || '',
       seatId: seat?.id || '',
       computerCode: device?.computerCode || '',
@@ -165,14 +177,14 @@ export const RoomComputerSetup: React.FC = () => {
   };
 
 
-  const submit = (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!editor) return;
+    if (!editor || busy) return;
     const common = { id: editor.id, status: form.status as DeviceReadiness };
     const action: RoomAction = editor.kind === 'room'
           ? { ...common, type: 'room', floorId: form.floorId, physicalRoomId: form.physicalRoomId }
           : { ...common, type: 'computer', floorId: form.floorId, roomId: form.roomId, seatId: form.seatId || null, computerCode: form.computerCode, serialNumber: form.serialNumber, ipAddress: form.ipAddress, macAddress: form.macAddress };
-    const result = manageRooms(action);
+    const result = await manageRooms(action);
     if (result.success) {
       setEditor(null);
       if (editor.kind === 'room' && form.physicalRoomId) {
@@ -194,6 +206,12 @@ export const RoomComputerSetup: React.FC = () => {
     setError('');
     setConfirm({ type: 'delete', entity, id });
   };
+  async function confirmDelete() {
+    if (!confirm || busy) return;
+    const result = await manageRooms(confirm);
+    if (result.success) setConfirm(null);
+    else setError(result.error || 'ลบไม่สำเร็จ');
+  }
   const filteredPhysicalRooms = state.physicalRooms.filter((physicalRoom) => {
     const examRoom = state.rooms.find((room) => room.physicalRoomId === physicalRoom.id);
     return (!floorId || physicalRoom.floorId === floorId)
@@ -225,7 +243,7 @@ export const RoomComputerSetup: React.FC = () => {
 
     <Modal isOpen={reviewReduction} title="ยืนยันการเปลี่ยนผัง" onClose={() => setReviewReduction(false)} footer={<>
       <button type="button" className={buttonClass} onClick={() => setReviewReduction(false)}>กลับไปตรวจผัง</button>
-      <button type="button" className={primaryClass} onClick={commitLayout}>ยืนยันบันทึกผัง</button>
+      <button type="button" disabled={busy} className={primaryClass} onClick={commitLayout}>ยืนยันบันทึกผัง</button>
     </>}>
       <p className="text-sm">ผังใหม่มี {physicalCount} ที่นั่ง ระบบจะตรวจเครื่องที่ผูกอยู่ การจอง และประวัติการสอบก่อนนำที่นั่งออก</p>
     </Modal>
@@ -272,6 +290,11 @@ export const RoomComputerSetup: React.FC = () => {
               <button type="button" onClick={() => showRoomLayout(physicalRoom)} className={primaryClass}>จัดการห้องสอบ</button>
             )}
             {examRoom && <button type="button" onClick={() => openEditor('room', examRoom.id)} className={buttonClass}>แก้ไขสถานะห้องสอบ</button>}
+            {realCapacity && !examRoom && <button type="button" className={primaryClass}
+              disabled={physicalRoom.status !== 'active' || floor?.status !== 'active'}
+              onClick={() => openEditor('room', undefined, undefined, physicalRoom)}>ตั้งเป็นห้องสอบ</button>}
+            {realCapacity && examRoom && !roomSeats(examRoom.id).length && <button type="button" className={buttonClass}
+              onClick={() => remove('rooms', examRoom.id)}>ลบการตั้งเป็นห้องสอบ</button>}
           </div>
         </td>
       </tr>;
@@ -297,7 +320,7 @@ export const RoomComputerSetup: React.FC = () => {
               <Field label="จำนวนคอลัมน์"><input className={inputClass} type="number" min="0" max="100" required value={dimensions.columns} onChange={(event) => setDimensions({ ...dimensions, columns: Number(event.target.value) })} /></Field>
               <div className="flex gap-2">
                 <button type="button" onClick={cancelLayoutEdit} className={buttonClass}>ยกเลิก</button>
-                <button type="submit" className={primaryClass}>บันทึกผัง</button>
+                <button type="submit" disabled={busy} className={primaryClass}>บันทึกผัง</button>
               </div>
               <span className="py-2 text-xs text-slate-500">ผังใหม่ {dimensions.rows * dimensions.columns} ตำแหน่ง · {physicalCount} ที่นั่งจริง</span>
             </div>
@@ -307,6 +330,7 @@ export const RoomComputerSetup: React.FC = () => {
               {selectedCell.device ? <span>มีเครื่อง {selectedCell.device.computerCode} ผูกอยู่</span> : <>
                 <button type="button" className={buttonClass} disabled={selectedCell.kind === 'seat'} onClick={() => editSelectedPosition('seat')}>กำหนดเป็นที่นั่ง</button>
                 <button type="button" className={buttonClass} disabled={selectedCell.kind === 'unused'} onClick={() => editSelectedPosition('unused')}>กำหนดเป็นพื้นที่ว่าง</button>
+                {realCapacity && <button type="button" className={buttonClass} disabled={selectedCell.kind === 'aisle'} onClick={() => editSelectedPosition('aisle')}>กำหนดเป็นทางเดิน</button>}
               </>}
             </div>}
           </form>
@@ -318,9 +342,10 @@ export const RoomComputerSetup: React.FC = () => {
               ['เครื่องพร้อมใช้งาน', roomDevices.filter((device) => device.status === 'ready').length],
               ['เครื่องบำรุงรักษา', roomDevices.filter((device) => device.status === 'maintenance').length],
               ['เครื่องปิดใช้งาน', roomDevices.filter((device) => device.status === 'inactive').length],
-              ['ที่นั่งไม่มีเครื่อง', emptyCount], ['พื้นที่ว่าง / ทางเดิน', grid.filter(({ kind }) => kind === 'unused').length],
+              ['ที่นั่งไม่มีเครื่อง', emptyCount], ['พื้นที่ว่าง / ทางเดิน', grid.filter(({ kind }) => kind === 'unused' || kind === 'aisle').length],
               ['ตำแหน่งที่ยังไม่กำหนด', grid.filter(({ kind }) => kind === 'unset').length],
-              ['ความจุสอบพร้อมจัดสรร', projectedRoom ? availableExamSeats(projectedRoom).length : 0],
+              [realCapacity ? 'ความจุตามทะเบียนเครื่อง' : 'ความจุสอบพร้อมจัดสรร',
+                realCapacity ? realCapacity.get(selectedRoom.id) ?? 0 : projectedRoom ? availableExamSeats(projectedRoom).length : 0],
             ].map(([label, count]) => <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 p-2">
               <dt className="text-xs text-slate-600">{label}</dt><dd className="font-mono text-base font-semibold">{count}</dd>
             </div>)}
@@ -336,7 +361,7 @@ export const RoomComputerSetup: React.FC = () => {
             <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${gridDimensions?.columns}, minmax(104px, 1fr))` }}>
               {grid.map((cell) => {
                 const { device, seat, label, kind, key } = cell;
-                const description = kind === 'unused' ? 'พื้นที่ว่าง / ทางเดิน' : kind === 'unset' ? 'ยังไม่กำหนดตำแหน่ง' : device?.computerCode || 'ไม่มีเครื่อง';
+                const description = kind === 'aisle' ? 'ทางเดิน' : kind === 'unused' ? 'พื้นที่ว่าง / ทางเดิน' : kind === 'unset' ? 'ยังไม่กำหนดตำแหน่ง' : device?.computerCode || 'ไม่มีเครื่อง';
                 return <button key={key} type="button" aria-pressed={isEditingLayout ? selectedCell?.key === key : undefined}
                   aria-label={`${label} ${description}${device ? ` ${readinessLabels[device.status]}` : ''}`}
                   onClick={() => {
@@ -370,7 +395,7 @@ export const RoomComputerSetup: React.FC = () => {
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="flex justify-end gap-2 border-t pt-4"><button type="button" onClick={() => setEditor(null)} className={buttonClass}>ยกเลิก</button><button type="submit" className={primaryClass}>บันทึก</button></div>
     </form></Modal>
 
-    <Modal isOpen={Boolean(confirm)} onClose={() => setConfirm(null)} title="ยืนยันการลบ"><p className="text-sm">ยืนยันลบข้อมูลนี้หรือไม่? ระบบจะตรวจสอบการอ้างอิงก่อนลบ</p>{error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="mt-4 flex justify-end gap-2"><button onClick={() => setConfirm(null)} className={buttonClass}>ยกเลิก</button><button className={primaryClass} onClick={() => { if (confirm) { const result = manageRooms(confirm); if (result.success) setConfirm(null); else setError(result.error || 'ลบไม่สำเร็จ'); } }}>ยืนยันลบ</button></div></Modal>
+    <Modal isOpen={Boolean(confirm)} busy={busy} onClose={() => setConfirm(null)} title="ยืนยันการลบ"><p className="text-sm">ยืนยันลบข้อมูลนี้หรือไม่? ระบบจะตรวจสอบการอ้างอิงก่อนลบ</p>{error && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}<div className="mt-4 flex justify-end gap-2"><button disabled={busy} onClick={() => setConfirm(null)} className={buttonClass}>ยกเลิก</button><button disabled={busy} className={primaryClass} onClick={confirmDelete}>ยืนยันลบ</button></div></Modal>
 
     <Modal isOpen={Boolean(detail)} onClose={() => setDetail(null)} title="รายละเอียด">{detail && (() => {
       const physicalRoom = detail.kind === 'physicalRoom' ? state.physicalRooms.find((item) => item.id === detail.id) : undefined;

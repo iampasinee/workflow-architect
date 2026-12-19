@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { cohortKey, courseAllowsMajor, findSection, normalizeSectionOverrides, searchStudentsByIdentity, sectionIdOf, sectionRosterLabel, sectionStudents, sectionStudentCount } from '../../services/courseState';
 import { academicPath, classGroupsForCohort, formatMajorLabel } from '../../services/academicState';
-import type { Course, Section, SectionCohort } from '../../types';
+import type { Course, Section, SectionCohort, Student } from '../../types';
+import type { AcademicState } from '../../types/academic';
 import type { SectionRosterInput } from '../../types/course';
 import { getAdmissionCode, useAcademicYear } from '../../utils/academicYear';
 import { Modal } from '../common/Modal';
@@ -11,11 +12,21 @@ import { AcademicCascade, emptyAcademicSelection } from './AcademicCascade';
 import { SectionRosterImportDialog } from './SectionRosterImportDialog';
 import { periodSelectClass } from '../common/AcademicPeriodFields';
 
-export function SectionCohortFields({ course, value, onChange }: {
+type CohortFieldsProps = {
   course?: Course; value: SectionCohort[]; onChange: (cohorts: SectionCohort[]) => void;
-}) {
+};
+
+export function SectionCohortFields(props: CohortFieldsProps) {
   const { academicState, students } = useApp();
   const currentYear = useAcademicYear();
+  return <SectionCohortFieldsView {...props} academicState={academicState} students={students} currentYear={currentYear} />;
+}
+
+export function SectionCohortFieldsView({ course, value, onChange, academicState, students, currentYear }: CohortFieldsProps & {
+  academicState: AcademicState;
+  students?: Pick<Student, 'majorId' | 'admissionYear' | 'accountStatus'>[];
+  currentYear: number;
+}) {
   const majors = course ? academicState.majors.filter((major) => courseAllowsMajor(course, academicState, major.id)) : [];
   function replace(majorId: string, year: number, cohort?: SectionCohort) {
     const others = value.filter((item) => item.majorId !== majorId || item.admissionYear !== year);
@@ -26,7 +37,7 @@ export function SectionCohortFields({ course, value, onChange }: {
     {!majors.length && <p className="text-xs text-slate-500">ไม่มีสาขาวิชาที่เปิดใช้งานในสังกัดรายวิชานี้</p>}
     <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50">
       {majors.flatMap((major) => {
-        const majorStudents = students.filter((student) => student.majorId === major.id && student.accountStatus === 'active');
+        const majorStudents = students?.filter((student) => student.majorId === major.id && student.accountStatus === 'active') ?? [];
         const groups = academicState.classGroups.filter((group) => group.majorId === major.id);
         const years = [...new Set([
           ...majorStudents.map((student) => student.admissionYear || 0), ...groups.map((group) => group.admissionYear),
@@ -39,7 +50,7 @@ export function SectionCohortFields({ course, value, onChange }: {
           const whole = Boolean(selected && !selected.classGroupIds?.length);
           const eligibleGroups = groups.filter((group) => group.admissionYear === admissionYear && (group.status === 'active' || selected?.classGroupIds?.includes(group.id)));
           return <fieldset key={key} className="space-y-1 border-b border-slate-200 px-3 pb-2 last:border-0">
-            <legend className="pt-2 text-xs font-semibold">{formatMajorLabel(major)} · ปีที่เข้าศึกษา {getAdmissionCode(admissionYear)} · {majorStudents.filter((student) => student.admissionYear === admissionYear).length} คน</legend>
+            <legend className="pt-2 text-xs font-semibold">{formatMajorLabel(major)} · ปีที่เข้าศึกษา {getAdmissionCode(admissionYear)}{students && ` · ${majorStudents.filter((student) => student.admissionYear === admissionYear).length} คน`}</legend>
             <div className="flex flex-wrap gap-2">
               <label className="flex items-center gap-2 rounded-lg border bg-white p-2 text-xs">
                 <input type="checkbox" checked={whole} onChange={(event) => replace(major.id, admissionYear, event.target.checked ? { majorId: major.id, admissionYear } : undefined)} />

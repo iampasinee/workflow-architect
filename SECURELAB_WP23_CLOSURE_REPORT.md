@@ -1,8 +1,8 @@
-﻿# SecureLab WP23 · Closure Report
+# SecureLab WP23 · Closure Report
 
-10 ธันวาคม 2569 · Implementation และการตรวจทางเทคนิคพร้อมส่งต่อให้เจ้าของทำ commissioning. ฐานข้อมูลแอปอยู่ที่ revision 0002_wp23 และมี reference records 15 รายการตาม D02/D03 พร้อม audit events 2 รายการ. บัญชี Admin จริงและ bootstrap marker ยังเป็น 0. เจ้าของรับรอง WP22 และอนุมัติ WP23 exact targets, D02, D03, D04 และ SHA-256 Audit Hash Chain. WP24 ยังรอการอนุมัติแยก.
+10 ธันวาคม 2569 · สถานะ ณ รอบ WP23 เดิม. Implementation และการตรวจทางเทคนิคพร้อมส่งต่อให้เจ้าของทำ commissioning. ฐานข้อมูลแอปอยู่ที่ revision 0002_wp23 และมี reference records 15 รายการตาม D02/D03 พร้อม audit events 2 รายการ. บัญชี Admin จริงและ bootstrap marker ยังเป็น 0. เจ้าของรับรอง WP22 และอนุมัติ WP23 exact targets, D02, D03, D04 และ SHA-256 Audit Hash Chain. WP24 ยังรอการอนุมัติแยก.
 
-## Acceptance gates
+## Acceptance gates และผลจาก WP23.1
 
 | Gate | Result |
 | --- | --- |
@@ -23,16 +23,16 @@
 | AUDIT_INTEGRITY_VERIFIED | YES |
 | SYNTHETIC_BOOTSTRAP_TEST_PASSED | YES |
 | ACTUAL_APPLICATION_DATABASE_INITIALIZED | YES |
-| ACTUAL_BOOTSTRAP_ADMIN_COMMISSIONED | NO |
+| ACTUAL_BOOTSTRAP_ADMIN_COMMISSIONED | YES · WP23.1 final commissioning |
 | EXISTING_BACKEND_REGRESSION_PASSED | YES |
 | TWO_CONSECUTIVE_BACKEND_RUNS_PASSED | YES |
 | FRONTEND_BASELINE_PRESERVED | YES |
 | WP21_VOLUME_PRESERVED | YES |
 | WP22_VOLUME_PRESERVED | YES |
 | NO_ACTUAL_OPERATIONAL_DATA_DELETED | YES |
-| WP23_TECHNICAL_ACCEPTANCE_RECOMMENDED | NO |
-| OWNER_WP23_ACCEPTANCE | NOT_RUN |
-| READY_FOR_WP24_OWNER_REVIEW | NO |
+| WP23_TECHNICAL_ACCEPTANCE_RECOMMENDED | YES · WP23.1 final commissioning |
+| OWNER_WP23_ACCEPTANCE | YES · คำสั่ง WP24 |
+| READY_FOR_WP24_OWNER_REVIEW | YES · WP23.1 final commissioning |
 | WP24_AUTHORIZED | NO |
 | WP24_STARTED | NO |
 
@@ -73,3 +73,7 @@
 Owner หรือ authorized operator รันคำสั่ง bootstrap ใน [Operator Guide](SECURELAB_WP23_BOOTSTRAP_OPERATOR_GUIDE.md) แล้วตรวจ bootstrapped: true และ chain verification. ใช้ผลจริงประกอบการตรวจรับ WP23 และขออนุมัติ WP24 เป็นขั้นตอนแยก. V6.1 ยังแยก ordinary-user activation, credential delivery, production auth, Google OIDC, Face Verification, Exam Agent และ Offline Integration ไปตาม phase ที่เกี่ยวข้อง. BP05 และ BP06A คงเดิม. Audit chain มี local genesis และข้อจำกัดต่อ privileged rewrite ตาม Schema และ Bootstrap reports.
 
 [Approved environment](SECURELAB_WP23_ENVIRONMENT_MANIFEST.md) · [Owner decisions](SECURELAB_WP23_INITIAL_DATA_DECISION_MANIFEST.md) · [Schema report](SECURELAB_WP23_DATABASE_SCHEMA_REPORT.md) · [Clean DB evidence](docs/verification/wp23/app-runtime.json) · [Isolation and fingerprints](docs/verification/wp23/isolation-and-fingerprints.json) · [Image provenance](docs/verification/wp23/image-provenance.json).
+
+## WP23.1 commissioning follow-up
+
+11 ธันวาคม 2569 · Owner อนุมัติ admin@itm.kmutnb.ac.th และ WP23.1 สร้าง Admin สำเร็จ. PostgreSQL ยืนยัน bootstrapped: true, Argon2id, protected handoff, canonical references 15 รายการ และ audit chain 3 events. Gate ที่เปลี่ยนตามผล WP23.1 ระบุไว้ในตาราง. คำสั่ง WP24 ระบุ Owner Acceptance ของ WP23 และอนุมัติเริ่ม WP24. [WP23.1 Final Commissioning Report](SECURELAB_WP23_1_FINAL_COMMISSIONING_REPORT.md).

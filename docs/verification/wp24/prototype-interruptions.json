@@ -1,0 +1,12 @@
+﻿[
+    {
+        "run":  "initial-prototype",
+        "result":  "108 passed (6.0m)",
+        "reason":  "Prototype lazy entry allowed immediate storage probes to run before AppContext initialization."
+    },
+    {
+        "run":  "prototype-after-static-entry",
+        "result":  "107 passed (14.8h)",
+        "reason":  "Host suspension interrupted Chromium. Playwright reported ERR_NETWORK_IO_SUSPENDED and multi-hour elapsed cases."
+    }
+]

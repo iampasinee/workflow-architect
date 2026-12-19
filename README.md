@@ -17,9 +17,15 @@ Frontend ใช้ Mock Authentication, AppContext และ browser storage เ
 
 ## Backend Foundation ของ WP21
 
-WP21 เสร็จสิ้นการตรวจในสภาพแวดล้อม development/test ประกอบด้วย FastAPI, PostgreSQL, Alembic, Docker Compose, dependency lock และชุดทดสอบ Backend เป็นตัวเลือกสำหรับงาน foundation และรันได้แยกจาก Frontend ส่วนงาน Backend ถัดไปอยู่ในสถานะ **ON_HOLD** และ Frontend ยังพัฒนาได้ตามปกติ
+WP21 เสร็จสิ้นการตรวจในสภาพแวดล้อม development/test ประกอบด้วย FastAPI, PostgreSQL, Alembic, Docker Compose, dependency lock และชุดทดสอบ WP21 เป็นหลักฐานของ foundation เดิม. Real authentication ใช้ WP24 ตามหัวข้อถัดไป และ Frontend ต้นแบบยังเปิดแบบ standalone ได้.
 
 เมื่อต้องการเปิด Backend ให้เตรียม secrets และ build image ตามคู่มือ แล้วรัน `docker compose -f backend/compose.yaml up -d --no-build --wait api` จาก repository root โดย Compose จะเปิด PostgreSQL, migration service และ FastAPI ตามลำดับ `GET /health/live` ตรวจว่า API ตอบสนอง และ `GET /health/ready` ตรวจการเชื่อมต่อ PostgreSQL ค่าเริ่มต้นของ API คือ `127.0.0.1:18080` ส่วน business API ในเอกสารสถาปัตยกรรมเป็น target design [คู่มือ Backend](backend/README.md) · [ผลตรวจ WP21](SECURELAB_WP21_BACKEND_FOUNDATION_REPORT.md) · [รายงานปิดงาน WP21](SECURELAB_WP21_CLOSURE_REPORT.md)
+
+## โหมดข้อมูลจริง WP24–WP26
+
+รัน `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/start-wp24-real.ps1 -Release WP26` แล้วเปิดแอปที่ port 3001 คำสั่งตรวจ image, revision `0006_wp26_lifecycle` และ same-origin proxy ไปยัง FastAPI ที่ port 28083 Admin ใช้ Academic Management, Student/Teacher Master, Group Members, Admin Directory และ supervised activation กับ PostgreSQL ได้ Student และ Teacher ใช้บัญชีที่เปิดใช้งานแล้วเข้าสู่ระบบเพื่อเปิดข้อมูลของตนเองได้ บริการรายวิชาและการสอบเก็บสถานะตาม Work Package ใน V7 Progress โหมดต้นแบบเปิดแยกด้วย `npm.cmd run dev` [V7 Startup Guide](SECURELAB_V7_LOCAL_STARTUP_GUIDE.md) · [V7 Progress](SECURELAB_AUTONOMOUS_V7_PROGRESS.md)
+
+[คู่มือเริ่มระบบ V7](SECURELAB_V7_LOCAL_STARTUP_GUIDE.md) · [ความคืบหน้า V7](SECURELAB_AUTONOMOUS_V7_PROGRESS.md) · [คู่มือเปลี่ยนรหัสผ่านครั้งแรก](SECURELAB_WP24_OPERATOR_LOGIN_GUIDE.md)
 
 ## คำสั่งพัฒนา
 

@@ -72,3 +72,23 @@ Full suite ต้องใช้ test DB จริง. สร้าง Compose p
 ## Boundaries และหลักฐาน
 
 BP01–BP11/BP06A คงตาม V4.1. WP21 ไม่มี examination workflow หรือการ execute upload. Main migration ไม่มี domain table. OIDC/credential, Attempt, Revision, audit runtime, file provenance, Offline authority, Agent, Face Verification และ Code Judge อยู่ใน work packages ที่ยังไม่อนุมัติ. [สถานะการ implement](../docs/architecture/24_WP21_IMPLEMENTATION_STATUS.md) · [รายงานและผลตรวจ](../SECURELAB_WP21_BACKEND_FOUNDATION_REPORT.md)
+
+## WP23.1 Clean Application และ operator commissioning
+
+WP23.1 ใช้ approved Compose context, app/test projects และ storage จาก [WP23 Environment Manifest](../SECURELAB_WP23_ENVIRONMENT_MANIFEST.md). คำสั่ง WP21 ด้านบนเป็น historical foundation instructions. WP23.1 ใช้ backend/scripts/commission_wp23.ps1 เฉพาะกับ operator image ที่ตรวจ provenance แล้วและอีเมลที่เจ้าของอนุมัติ. Frontend ยังคงเป็น standalone prototype และ API ของ WP23 ตอบ health checks. [ผลและขอบเขต WP23.1](../SECURELAB_WP23_1_FINAL_COMMISSIONING_REPORT.md).
+
+## WP24 Real Authentication
+
+ใช้ app project และ DB ใน WP23 Environment Manifest. เพิ่ม backend/compose.wp24.yaml สำหรับเฉพาะ WP24 image, auth origin และ runtime key แยกใน existing secret directory. Local real Frontend อยู่ที่ http://127.0.0.1:3001 และต่อผ่าน same-origin proxy. Database revision 0003_wp24 เพิ่ม auth tables และบังคับ first-use บน canonical Bootstrap Admin. Startup แบบ foundation ยังตั้งค่า auth disabled ได้เพื่อทดสอบ WP23 compatibility.
+
+[Operator Login Guide](../SECURELAB_WP24_OPERATOR_LOGIN_GUIDE.md) · [Policy Manifest](../SECURELAB_WP24_AUTHENTICATION_POLICY_MANIFEST.md) · [Closure](../SECURELAB_WP24_CLOSURE_REPORT.md).
+
+## WP25 Academic Management
+
+Revision `0004_wp25` เพิ่ม `class_group_counter` และ `class_group` บน approved app volume เดิม ใช้ `compose.wp25.yaml` ต่อจาก WP24 overlay และตรวจ image provenance ทุกครั้งก่อนอัปเดต ใช้ [V7 Startup Guide](../SECURELAB_V7_LOCAL_STARTUP_GUIDE.md) เพื่อเริ่มบริการที่ผ่าน migration แล้ว และดู [API Matrix](../SECURELAB_V7_API_IMPLEMENTATION_MATRIX.md) สำหรับ UI และ endpoint ที่เชื่อมจริง
+
+## WP26 Master Management และ Account Lifecycle
+
+Local application ใช้ revision `0006_wp26_lifecycle` และ `compose.wp26.yaml` ต่อจาก WP25 ค่า migration approval ปิดตามค่าเริ่มต้น Student และ Teacher Account อ้างอิง Master ที่ตรงกับบทบาทและอีเมล รองรับ CSV UTF-8, XLSX ชีตแรก และ PDF ตารางข้อความสำหรับ Student Master โดยตรวจ preview ก่อน commit ผลการ backup/restore, runtime scope และ authorization อยู่ในรายงาน V7 [WP26 rollout](../docs/verification/v7/wp26-app-rollout.json) · [V7 Startup Guide](../SECURELAB_V7_LOCAL_STARTUP_GUIDE.md)
+
+ฐานทดสอบแยกผ่าน Catalog และ Section Roster ถึง `0009_wp28_rosters` และ Room/Device Inventory ถึง `0010_wp29_inventory` ส่วน `0011_wp30_exam_drafts` รองรับร่างการสอบส่วนตัวของ Teacher และยังอยู่ระหว่างเชื่อมกับ Wizard ทุก capability ใช้ feature flag และตรวจ schema ที่เกี่ยวข้องก่อนเปิดให้บริการบนฐานทดสอบ [Database Matrix](../SECURELAB_V7_DATABASE_IMPLEMENTATION_MATRIX.md) · [V7 Progress](../SECURELAB_AUTONOMOUS_V7_PROGRESS.md)

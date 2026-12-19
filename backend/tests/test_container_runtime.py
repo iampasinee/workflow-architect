@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from app.config import WP23_TEST_DB, WP23_TEST_PROJECT
+from app.config import WP23_REVISION, WP23_TEST_DB, WP23_TEST_PROJECT
 
 pytestmark = [pytest.mark.postgres, pytest.mark.runtime]
 BACKEND = Path(__file__).parents[1]
@@ -180,4 +180,4 @@ def test_wp23_references_credentials_and_audit_survive_recreate(stack, owner_eng
             assert len(chain) == 3 and verify_chain(chain)
     finally:
         command.downgrade(config, "0001_foundation")
-        command.upgrade(config, "head")
+        command.upgrade(config, WP23_REVISION)

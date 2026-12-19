@@ -7,7 +7,7 @@ services:
       POSTGRES_DB: ${WP23_DATABASE:?set approved WP23 database}
       SECURELAB_DB_TARGET: ${WP23_PROFILE:?set approved WP23 profile}
   migrate:
-    image: securelab-wp23-foundation:24bc91e7
+    image: ${WP23_OPERATOR_IMAGE:-securelab-wp23-foundation:24bc91e7}
     environment: *wp23-env
   api:
     image: securelab-wp23-foundation:24bc91e7

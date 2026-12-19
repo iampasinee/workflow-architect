@@ -1,4 +1,4 @@
-﻿"""WP23 operator commands. No CLI input field accepts a password."""
+﻿"""WP23 operator commands. No command argument accepts a password."""
 import argparse
 import json
 import sys
@@ -13,6 +13,7 @@ from app.wp23_audit import verify_chain
 from app.wp23_initialization import bootstrap, seed_references, validate_identity
 from app.wp23_models import audit_event, bootstrap_installation
 from app.wp23_target import require_operator_target, verify_target
+from app.wp231_commission import commission, commissioning_state, read_handoff
 
 
 def check(connection, settings):
@@ -28,6 +29,8 @@ def main():
     sub.add_parser("check")
     sub.add_parser("verify-audit")
     sub.add_parser("bootstrap")
+    sub.add_parser("commissioning-status")
+    sub.add_parser("bootstrap-automated")
     seed = sub.add_parser("seed", allow_abbrev=False)
     seed.add_argument("--academic", action="store_true")
     seed.add_argument("--rooms", action="store_true")
@@ -38,6 +41,17 @@ def main():
         require_operator_target(settings)
         engine = create_engine(settings.database_url(), hide_parameters=True)
         try:
+            if args.command in ("commissioning-status", "bootstrap-automated"):
+                with engine.begin() as connection:
+                    check(connection, settings)
+                    if args.command == "commissioning-status":
+                        result = commissioning_state(connection)
+                    else:
+                        if sys.stdin.isatty():
+                            raise RuntimeError("Use the protected host commissioning script.")
+                        result = commission(connection, read_handoff(sys.stdin), correlation)
+                print(json.dumps(result))
+                return 0
             with engine.connect() as connection:
                 check(connection, settings)
                 marker = connection.scalar(select(bootstrap_installation.c.singleton))

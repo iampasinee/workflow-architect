@@ -1,9 +1,9 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { courseCsvHeaders, reviewCourseImport, type CourseImportRow } from '../../services/courseImport';
 import { readCsvFile } from '../../services/csvImport';
 import { Modal } from '../common/Modal';
-import { AcademicCascade, emptyAcademicSelection } from './AcademicCascade';
+import { AcademicCascadeView, emptyAcademicSelection } from './AcademicCascade';
 
 const template = '\uFEFF' + courseCsvHeaders.join(',') + '\r\nSAMPLE-101,รายวิชาตัวอย่าง\r\n';
 const labels = {
@@ -20,6 +20,30 @@ interface CourseImportDialogProps {
 
 export function CourseImportDialog({ onClose }: CourseImportDialogProps) {
   const { academicState, courses, importCourses } = useApp();
+  return <CourseImportView academicState={academicState} onClose={onClose}
+    local={{ courses, importCourses }} />;
+}
+
+interface ServerReview {
+  reviewToken: string;
+  sourceDigest: string;
+  rows: CourseImportRow[];
+  facultyId: string;
+  file: File;
+}
+
+export interface CourseImportSource {
+  review: (file: File, facultyId: string, signal: AbortSignal) => Promise<Omit<ServerReview, 'facultyId' | 'file'>>;
+  commit: (reviewToken: string, digest: string) => Promise<{ created: number; skipped: number }>;
+}
+
+type CourseImportViewProps = CourseImportDialogProps & {
+  academicState: ReturnType<typeof useApp>['academicState'];
+  local?: Pick<ReturnType<typeof useApp>, 'courses' | 'importCourses'>;
+  real?: CourseImportSource;
+};
+
+export function CourseImportView({ academicState, local, real, onClose }: CourseImportViewProps) {
   const fileInputId = useId();
   const [selection, setSelection] = useState(emptyAcademicSelection);
   const [table, setTable] = useState<string[][] | null>(null);
@@ -27,28 +51,53 @@ export function CourseImportDialog({ onClose }: CourseImportDialogProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ created: number; skipped: number } | null>(null);
+  const [file, setFile] = useState<File>();
+  const [server, setServer] = useState<ServerReview>();
+  const [reviewing, setReviewing] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const currentReview = server?.file === file && server?.facultyId === selection.facultyId ? server : undefined;
+
+  useEffect(() => {
+    if (!real || !file || !selection.facultyId) return;
+    const facultyId = selection.facultyId;
+    const controller = new AbortController();
+    setReviewing(true);
+    setError('');
+    real.review(file, facultyId, controller.signal).then(next => {
+      if (!controller.signal.aborted) setServer({ ...next, file, facultyId });
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'ตรวจสอบไฟล์ไม่สำเร็จ');
+    }).finally(() => { if (!controller.signal.aborted) setReviewing(false); });
+    return () => controller.abort();
+  }, [real, file, selection.facultyId, retry]);
 
   const preview = useMemo((): { rows: CourseImportRow[]; error?: string } => {
-    if (!table) return { rows: [] };
+    if (real) return { rows: currentReview?.rows ?? [] };
+    if (!table || !local) return { rows: [] };
     try {
-      return { rows: reviewCourseImport(table, courses, academicState, selection) };
+      return { rows: reviewCourseImport(table, local.courses, academicState, selection) };
     } catch (cause) {
       return { rows: [], error: cause instanceof Error ? cause.message : 'ตรวจสอบไฟล์ไม่สำเร็จ' };
     }
-  }, [table, courses, academicState, selection]);
+  }, [table, local, academicState, selection, real, currentReview]);
   const counts = preview.rows.reduce((totals, row) => {
     totals[row.status] += 1;
     return totals;
   }, { NEW_VALID: 0, EXISTING_MATCH: 0, DUPLICATE_IN_FILE: 0, CONFLICT: 0, INVALID: 0 });
   const invalidCount = counts.CONFLICT + counts.INVALID;
   const faculty = academicState.faculties.find((item) => item.id === selection.facultyId);
-  const ready = !busy && preview.rows.length > 0 && !invalidCount;
+  const ready = !busy && !reviewing && preview.rows.length > 0 && !invalidCount;
 
   async function selectFile(file?: File) {
     if (!file) return;
     setTable(null);
     setError('');
     setFileName(file.name);
+    if (real) {
+      setServer(undefined);
+      setFile(file);
+      return;
+    }
     setBusy(true);
     try {
       if (!/\.csv$/i.test(file.name)) throw new Error('กรุณาเลือกไฟล์ CSV (.csv)');
@@ -60,9 +109,20 @@ export function CourseImportDialog({ onClose }: CourseImportDialogProps) {
     }
   }
 
-  function confirm() {
-    if (!ready || !table) return;
-    const committed = importCourses(table, selection);
+  async function confirm() {
+    if (!ready) return;
+    if (real && currentReview) {
+      setBusy(true);
+      try {
+        setResult(await real.commit(currentReview.reviewToken, currentReview.sourceDigest));
+      } catch (failure) {
+        setServer(undefined);
+        setError(failure instanceof Error ? failure.message : 'นำเข้ารายวิชาไม่สำเร็จ');
+      } finally { setBusy(false); }
+      return;
+    }
+    if (!local || !table) return;
+    const committed = local.importCourses(table, selection);
     if (committed.success) setResult({ created: committed.created ?? 0, skipped: committed.skipped ?? 0 });
     else setError(committed.error || 'นำเข้ารายวิชาไม่สำเร็จ');
   }
@@ -81,7 +141,8 @@ export function CourseImportDialog({ onClose }: CourseImportDialogProps) {
     </div> : <div className="space-y-5 text-left">
       <section className="space-y-3">
         <p className="text-sm font-semibold text-slate-800">เลือกคณะที่รับผิดชอบรายวิชาในไฟล์</p>
-        <AcademicCascade value={selection} onChange={(next) => { setSelection(next); setError(''); }} depth={1} required />
+        <AcademicCascadeView academicState={academicState} value={selection} disabled={busy}
+          onChange={(next) => { setSelection(next); setServer(undefined); setError(''); setReviewing(false); }} depth={1} required />
       </section>
       <section className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
         <p className="text-sm font-semibold">ไฟล์รายวิชา</p>
@@ -96,8 +157,10 @@ export function CourseImportDialog({ onClose }: CourseImportDialogProps) {
           <span className="break-all text-slate-600">{fileName || 'ยังไม่ได้เลือกไฟล์'}</span>
         </div>
       </section>
-      {busy && <p role="status" className="text-sm">กำลังอ่านไฟล์…</p>}
+      {(busy || reviewing) && <p role="status" className="text-sm">{busy && real ? 'กำลังบันทึกรายวิชา…' : 'กำลังอ่านไฟล์…'}</p>}
       {(error || preview.error) && <p role="alert" className="text-sm text-red-700">{error || preview.error}</p>}
+      {real && error && file && <button type="button" className="text-sm text-blue-700 underline"
+        onClick={() => setRetry(value => value + 1)}>ตรวจไฟล์อีกครั้ง</button>}
       {preview.rows.length > 0 && <section className="space-y-3">
         {faculty && <p className="text-xs text-slate-600">คณะที่รับผิดชอบ · {faculty.name}</p>}
         <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">

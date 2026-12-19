@@ -190,7 +190,7 @@ export const ExamInfoRules: React.FC = () => {
             <FileCode className="w-3.5 h-3.5 text-blue-600" />
             <span>
               {isThai ? 'นามสกุลไฟล์ที่ยอมรับ: ' : 'Accepted Extensions: '}
-              <strong>{(activeExam?.fileRequirements?.acceptedExtensions || ['.zip', '.py']).join(', ')}</strong>
+              <strong>{activeExam?.fileRequirements.extensionMode === 'allow_all' ? 'อนุญาตทุกนามสกุลไฟล์' : (activeExam?.fileRequirements?.acceptedExtensions || ['.zip', '.py']).join(', ')}</strong>
             </span>
           </div>
           <div className="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-amber-200 text-gray-800">

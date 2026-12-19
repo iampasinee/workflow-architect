@@ -24,6 +24,14 @@ metadata = MetaData(
 class Database:
     def __init__(self, settings: Settings) -> None:
         self.expected_name = settings.database_name
+        self.requires_auth_schema = settings.auth_origin is not None
+        self.requires_master_schema = settings.masters_enabled
+        self.requires_lifecycle_schema = settings.lifecycle_enabled
+        self.requires_catalog_schema = settings.catalog_enabled
+        self.requires_section_assignments = settings.section_assignments_enabled
+        self.requires_roster_schema = settings.rosters_enabled
+        self.requires_inventory_schema = settings.inventory_enabled
+        self.requires_draft_schema = settings.exam_drafts_enabled
         self.engine = create_engine(
             settings.database_url(),
             pool_size=4,
@@ -51,7 +59,48 @@ class Database:
                 user, database = connection.execute(
                     text("SELECT CURRENT_USER, CURRENT_DATABASE()")
                 ).one()
-            return user == RUNTIME_ROLE and database == self.expected_name
+                if user != RUNTIME_ROLE or database != self.expected_name:
+                    return False
+                if self.requires_draft_schema and not connection.scalar(text(
+                    "SELECT to_regclass('securelab.exam_draft') IS NOT NULL"
+                )):
+                    return False
+                if self.requires_inventory_schema and not connection.scalar(text(
+                    "SELECT to_regclass('securelab.administrative_ready_seats') IS NOT NULL"
+                )):
+                    return False
+                if self.requires_roster_schema and not connection.scalar(text(
+                    "SELECT to_regclass('securelab.section_effective_members') IS NOT NULL"
+                )):
+                    return False
+                if self.requires_section_assignments and not connection.scalar(text(
+                    "SELECT to_regclass('securelab.section_teacher') IS NOT NULL"
+                )):
+                    return False
+                if self.requires_catalog_schema and not connection.scalar(text("""
+                    SELECT to_regclass('securelab.course') IS NOT NULL
+                       AND to_regclass('securelab.course_period') IS NOT NULL
+                       AND to_regclass('securelab.section') IS NOT NULL
+                """)):
+                    return False
+                if self.requires_lifecycle_schema and not connection.scalar(text(
+                    "SELECT to_regclass('securelab.wp26_eligible_account') IS NOT NULL"
+                )):
+                    return False
+                if self.requires_master_schema and not connection.scalar(text("""
+                    SELECT to_regclass('securelab.student_profile') IS NOT NULL
+                       AND to_regclass('securelab.teacher_profile') IS NOT NULL
+                       AND to_regclass('securelab.import_batch') IS NOT NULL
+                """)):
+                    return False
+                if self.requires_auth_schema:
+                    return bool(connection.scalar(text("""
+                        SELECT to_regclass('securelab.account_session') IS NOT NULL
+                           AND EXISTS (SELECT FROM pg_attribute
+                               WHERE attrelid = 'securelab.password_credential'::regclass
+                                 AND attname = 'must_change_password' AND NOT attisdropped)
+                    """)))
+                return True
         except SQLAlchemyError:
             return False
 

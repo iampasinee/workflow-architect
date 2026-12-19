@@ -1,0 +1,23 @@
+{
+  "before": {
+    "backend_live": { "status": 200, "ms": 11.007, "body": { "status": "ok" } },
+    "backend_ready": { "status": 200, "ms": 13.711, "body": { "status": "ready" } },
+    "backend_anonymous_session": { "status": 401, "ms": 6.158, "code": "AUTH_REQUIRED" },
+    "frontend_page": { "status": null, "ms": 2041.141, "transport": "connection refused" },
+    "frontend_proxy": { "status": null, "ms": 2015.160, "transport": "connection refused" },
+    "frontend_port_listening": false
+  },
+  "after": {
+    "backend_live": { "status": 200, "ms": 5.558, "body": { "status": "ok" } },
+    "backend_ready": { "status": 200, "ms": 10.033, "body": { "status": "ready" } },
+    "frontend_page": { "status": 200, "ms": 10.260 },
+    "frontend_proxy": { "status": 401, "ms": 8.327, "code": "AUTH_REQUIRED" }
+  },
+  "historical_login_log": {
+    "date_bangkok": "2026-12-12",
+    "route": "POST /api/v1/auth/login",
+    "times_bangkok": ["16:08:28", "16:09:47", "16:10:05"],
+    "status": 401,
+    "code": "INVALID_CREDENTIALS"
+  }
+}

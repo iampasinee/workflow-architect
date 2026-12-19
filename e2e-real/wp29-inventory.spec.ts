@@ -1,0 +1,63 @@
+import { expect, test } from '@playwright/test';
+
+test.skip(process.env.SECURELAB_WP29_BROWSER_TEST !== '1', 'Requires the disposable WP29 inventory fixture.');
+test.use({ actionTimeout: 12_000 });
+
+test('Admin configures an existing room, registers a computer and sees capacity change', async ({ page }, info) => {
+  const password = 'Synthetic facility browser 429';
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/#/admin/rooms');
+  await page.getByLabel('อีเมลมหาวิทยาลัย', { exact: true }).fill('synthetic-browser@itm.kmutnb.ac.th');
+  await page.getByLabel('รหัสผ่าน SecureLab', { exact: true }).fill('WP24 browser fixture 316');
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click();
+  await page.getByLabel('รหัสผ่านปัจจุบัน', { exact: true }).fill('WP24 browser fixture 316');
+  await page.getByLabel('รหัสผ่านใหม่', { exact: true }).fill(password);
+  await page.getByLabel('ยืนยันรหัสผ่านใหม่', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'เปลี่ยนรหัสผ่าน', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'ห้องสอบและเครื่องคอมพิวเตอร์' })).toBeVisible();
+  const physical = page.getByRole('row').filter({ hasText: 'B4-01A' });
+  await expect(page.getByRole('button', { name: /^เปิดผังห้อง B4-/ })).toHaveCount(7);
+  await physical.getByRole('button', { name: 'ตั้งเป็นห้องสอบ', exact: true }).click();
+  await page.getByRole('dialog', { name: 'เพิ่มห้องสอบ' }).getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await page.getByRole('button', { name: 'แก้ไขผัง', exact: true }).click();
+  await page.getByLabel('จำนวนแถว', { exact: true }).fill('1');
+  await page.getByLabel('จำนวนคอลัมน์', { exact: true }).fill('3');
+  await page.getByRole('button', { name: 'A02 ไม่มีเครื่อง', exact: true }).click();
+  await page.getByRole('button', { name: 'กำหนดเป็นทางเดิน', exact: true }).click();
+  await page.getByRole('button', { name: 'บันทึกผัง', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'แก้ไขผัง', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'A02 ทางเดิน', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'A01 ไม่มีเครื่อง', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'เพิ่มเครื่องคอมพิวเตอร์' });
+  await editor.getByLabel('หมายเลขเครื่อง', { exact: true }).fill('B4-FIX-29');
+  await editor.getByLabel('Serial Number', { exact: true }).fill('SYNTHETIC-SN-29');
+  await editor.getByLabel('IP Address', { exact: true }).fill('192.0.2.29');
+  await editor.getByLabel('MAC Address', { exact: true }).fill('02:00:00:00:00:29');
+  await editor.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  const capacity = page.locator('dl').getByText('ความจุตามทะเบียนเครื่อง', { exact: true }).locator('..');
+  await expect(capacity.getByText('1', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: 'เปิดผังห้อง B4-01A' }).click();
+  await expect(page.getByRole('button', { name: 'A02 ทางเดิน', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^A01 B4-FIX-29/ }).click();
+  const edit = page.getByRole('dialog', { name: 'แก้ไขเครื่องคอมพิวเตอร์' });
+  await edit.getByLabel('สถานะ', { exact: true }).selectOption('maintenance');
+  await edit.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(capacity.getByText('0', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /A01 B4-FIX-29 บำรุงรักษา/ })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('inventory-1440.png') });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.screenshot({ path: info.outputPath('inventory-1920.png') });
+  await page.setViewportSize({ width: 390, height: 900 });
+  const aisle = page.getByRole('button', { name: 'A02 ทางเดิน', exact: true });
+  await expect(aisle).toBeVisible();
+  await aisle.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('inventory-390.png') });
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  expect(await page.evaluate(async () => (await indexedDB.databases()).length)).toBe(0);
+});

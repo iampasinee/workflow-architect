@@ -1,0 +1,103 @@
+{
+  "backend_runs": [
+    {
+      "run": "wp231-run-1",
+      "summary": "49 passed, 1 warning in 118.45s (0:01:58)",
+      "passed": 49,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "warning": 1,
+      "exit_code": 0,
+      "test_total": 49
+    },
+    {
+      "run": "wp231-run-2",
+      "summary": "1 failed, 48 passed, 1 warning in 350.97s (0:05:50)",
+      "passed": 48,
+      "failed": 1,
+      "errors": 0,
+      "skipped": 0,
+      "warning": 1,
+      "exit_code": 1,
+      "test_total": 49
+    },
+    {
+      "run": "wp231-recheck-1",
+      "summary": "49 passed, 1 warning in 37.41s",
+      "passed": 49,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "warning": 1,
+      "exit_code": 0,
+      "test_total": 49
+    },
+    {
+      "run": "wp231-recheck-2",
+      "summary": "49 passed, 1 warning in 35.50s",
+      "passed": 49,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "warning": 1,
+      "exit_code": 0,
+      "test_total": 49
+    }
+  ],
+  "frontend_domain_counts": {
+    "academic": 30,
+    "archive-preview": 9,
+    "audit": 2,
+    "auth": 23,
+    "courses": 63,
+    "demo-time": 5,
+    "exam-commands": 9,
+    "exam-detail": 6,
+    "exam-management": 13,
+    "exam-roster": 10,
+    "exam-status": 5,
+    "exam-wizard": 25,
+    "file-preview": 11,
+    "final-confirmation": 2,
+    "monitoring": 13,
+    "persistence": 13,
+    "prepared-files": 3,
+    "rooms": 30,
+    "student-demo": 4,
+    "student-navigation": 3
+  },
+  "frontend_domain_total": 279,
+  "frontend_command_status": [
+    "test:academic 0",
+    "test:auth 0",
+    "test:courses 0",
+    "test:monitoring 0",
+    "test:exam-status 0",
+    "test:demo-time 0",
+    "test:student-demo 0",
+    "test:file-preview 0",
+    "test:archive-preview 0",
+    "test:final-confirmation 0",
+    "test:prepared-files 0",
+    "test:student-navigation 0",
+    "test:exam-wizard 0",
+    "test:exam-management 0",
+    "test:exam-detail 0",
+    "test:exam-roster 0",
+    "test:rooms 0",
+    "test:exam-commands 0",
+    "test:audit 0",
+    "test:persistence 0",
+    "lint 0",
+    "check:persistence 0",
+    "build 0"
+  ],
+  "frontend_e2e_status": "e2e 0",
+  "frontend_e2e_summary": "113 passed (7.6m)",
+  "fingerprints": [
+    "Frontend E4B4FB6DCA20D7596CB8423F7D5BBF65B68D74EB031FB1EE8F8DE1B80111278C",
+    "Backend 822E65C13993BA6BFED6D315A5DE45E69BD1801AD218636F41D4246B295BA7C4",
+    "Backend tests 8AF82447F626E44A3A3FD4506A997EC5E89CE66CE7F0F2BA1920D3CB413BF534"
+  ]
+}

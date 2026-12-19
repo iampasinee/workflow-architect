@@ -1,5 +1,6 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
+import type { AccountStatus } from '../../types';
 
 interface BadgeProps {
   variant?: 'default' | 'success' | 'warning' | 'danger' | 'neutral' | 'info' | 'purple';
@@ -33,10 +34,11 @@ export const Badge: React.FC<BadgeProps> = ({
   );
 };
 
-export const AccountStatusBadge: React.FC<{ status: 'active' | 'suspended' | 'graduated_inactive' }> = ({ status }) => {
-  const { language } = useApp();
-  const isThai = language === 'th';
+export const AccountStatusBadge: React.FC<{ status: AccountStatus }> = ({ status }) => (
+  <AccountStatusBadgeView status={status} isThai={useApp().language === 'th'} />
+);
 
+export function AccountStatusBadgeView({ status, isThai = true }: { status: AccountStatus; isThai?: boolean }) {
   if (status === 'active') {
     return <Badge variant="success">{isThai ? 'สถานะปกติ' : 'Active'}</Badge>;
   }
@@ -44,7 +46,7 @@ export const AccountStatusBadge: React.FC<{ status: 'active' | 'suspended' | 'gr
     return <Badge variant="danger">{isThai ? 'ถูกระงับสิทธิ์' : 'Suspended'}</Badge>;
   }
   return <Badge variant="neutral">{isThai ? 'พ้นสภาพ / ไม่ใช้งาน' : 'Graduated / Inactive'}</Badge>;
-};
+}
 
 export const MachineStatusBadge: React.FC<{ status: 'online' | 'offline' | 'damaged' | 'unavailable' }> = ({ status }) => {
   const { language } = useApp();

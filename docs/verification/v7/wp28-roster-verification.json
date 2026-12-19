@@ -1,0 +1,46 @@
+{
+  "scope": "WP27 and WP28 disposable release candidate as verified on 2026-12-13 Asia/Bangkok",
+  "revision": "0009_wp28_rosters",
+  "environment": "wp23-test",
+  "candidate_image": "sha256:1222268d2292adf58b3ec70de44c29473487c97339edffba875c72631623819e",
+  "candidate_image_source_files_verified": 43,
+  "candidate_image_lock_sha256": "2d250514e823aad10950624bb9c2807d50ec7ece3ab4103cd97435ef26f31113",
+  "fingerprints": {
+    "backend_source": "4f14ecb698feb3a13e57d2386e71f81b01b86c9b9fe3acbb474f96cdf0e45e50",
+    "backend_tests": "5da73e6b3a2cd7c8dd9144910eaf15ab1e0e294cbfaa1fc5af595480fff0b606",
+    "frontend_source": "5cfb04af877081c97a1e224b187cad2d6ec93eb4cf76e2792e2d5f0bffdc24fb",
+    "real_e2e": "9e4736e6b31ccfb1ba615cb6533b698f682935111b0d5f1ac8573d6a1b507f4c"
+  },
+  "backend_full_sequential": [
+    { "passed": 89, "failed": 0, "skipped": 0, "warnings": 2, "duration_seconds": 120.05 },
+    { "passed": 89, "failed": 0, "skipped": 0, "warnings": 2, "duration_seconds": 136.48 }
+  ],
+  "earlier_regression_attempt": {
+    "passed": 85,
+    "fixture_setup_errors": 4,
+    "reason": "Runtime tests require the dedicated WP23 foundation API after the browser fixture stops the candidate API"
+  },
+  "real_chromium": {
+    "spec": "wp28-rosters.spec.ts",
+    "passed": 1,
+    "admin_csv_reload": true,
+    "teacher_csv_existing_master": true,
+    "move_and_removal_visible_to_admin": true,
+    "co_teacher_access_revoked": true,
+    "prototype_storage_entries": 0
+  },
+  "frontend_domain": { "passed": 279 },
+  "lint": "PASS",
+  "strict_persistence": "PASS",
+  "prototype_build": "PASS",
+  "real_build": "PASS",
+  "application": {
+    "revision_checkpoint": "0006_wp26_lifecycle",
+    "base_tables_excluding_alembic": 20,
+    "http_status": 200,
+    "api_readiness_status": 200,
+    "test_data_inserted": false
+  },
+  "frozen_exam_roster": "NOT_RUN",
+  "full_cross_role_acceptance": "NOT_RUN"
+}

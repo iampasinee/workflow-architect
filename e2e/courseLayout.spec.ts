@@ -1,6 +1,39 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { installFixture, readStored } from './fixtures';
 import { advanceOpening, openingDialog } from './teachingAssignmentSupport';
+import { createInitialAcademicState } from '../src/services/academicState';
+
+test('Section academic filters cascade without retaining a hidden major', async ({ page }) => {
+  const academic = createInitialAcademicState();
+  const department = academic.departments.find(item => academic.majors.some(major => major.departmentId === item.id))!;
+  const major = academic.majors.find(item => item.departmentId === department.id)!;
+  academic.departments.push({ ...department, id: 'fixture-empty-department', code: 'EMPTY', name: 'Fixture Empty' });
+  await page.addInitScript(state => localStorage.setItem('securelab_academic_state', JSON.stringify(state)), academic);
+  await page.goto('/');
+  await page.getByRole('button', { name: /ผู้ดูแลระบบส่วนกลาง/ }).click();
+  await page.getByRole('navigation', { name: 'เมนูผู้ดูแลระบบ' })
+    .getByRole('button', { name: 'จัดการรายวิชาและตอนเรียน' }).click();
+  await page.getByRole('tab', { name: 'ตอนเรียน', exact: true }).click();
+  const faculty = page.getByRole('combobox', { name: 'คณะ', exact: true });
+  const branch = page.getByRole('combobox', { name: 'ภาควิชา', exact: true });
+  const program = page.getByRole('combobox', { name: 'สาขาวิชา', exact: true });
+  await expect(branch).toBeEnabled();
+  await faculty.selectOption(department.facultyId);
+  await branch.selectOption(department.id);
+  await expect(program).toHaveCount(1);
+  await expect(page.locator('select[aria-label="คณะ"] + select[aria-label="ภาควิชา"] + select[aria-label="สาขาวิชา"]')).toHaveCount(1);
+  await program.selectOption(major.id);
+  await faculty.selectOption('');
+  await expect(branch).toHaveValue(department.id);
+  await expect(program).toHaveValue(major.id);
+  await branch.selectOption('fixture-empty-department');
+  await expect(program).toHaveCount(0);
+  await branch.selectOption(department.id);
+  await expect(program).toHaveValue('');
+  await page.setViewportSize({ width: 390, height: 900 });
+  const [left, right] = await Promise.all([branch.boundingBox(), program.boundingBox()]);
+  expect(right!.y).toBeGreaterThanOrEqual(left!.y + left!.height);
+});
 
 async function expectFilterLayout(first: Locator, second: Locator, search: Locator, stacked: boolean) {
   const [left, right, searchBox] = (await Promise.all([first.boundingBox(), second.boundingBox(), search.boundingBox()])).map((box) => box!);

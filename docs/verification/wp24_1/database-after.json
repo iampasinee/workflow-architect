@@ -1,0 +1,19 @@
+﻿{
+    "revision":  "0003_wp24",
+    "domain_tables":  15,
+    "database":  "securelab_v6_clean_24bc91e7",
+    "database_role":  "securelab_migrator",
+    "account_count":  1,
+    "account_status":  "active",
+    "admin_code":  "ADM001",
+    "canonical_links_verified":  true,
+    "argon2id":  true,
+    "first_use_required":  true,
+    "reference_count":  15,
+    "audit_event_count":  6,
+    "audit_chain_valid":  true,
+    "identity_unchanged":  true,
+    "credential_unchanged":  true,
+    "references_unchanged":  true,
+    "audit_unchanged":  true
+}

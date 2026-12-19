@@ -1,0 +1,18 @@
+{
+  "database": "securelab_v6_clean_24bc91e7",
+  "project": "securelab-wp23-app-24bc91e7",
+  "database_container_and_volume_preserved": true,
+  "from_revision": "0004_wp25",
+  "revision": "0006_wp26_lifecycle",
+  "tables": 20,
+  "image": "sha256:178f2dd36da47174b9abc2a1dc80ddc404f0d2bfb0704bf829fa25b5bf89544f",
+  "protected_records_preserved": true,
+  "references": 15,
+  "existing_class_groups": 0,
+  "audit_chain_verified": true,
+  "audit_history_preserved": true,
+  "audit_events": 11,
+  "container_health_verified": true,
+  "frontend_http_verified": true,
+  "synthetic_insertions": 0
+}

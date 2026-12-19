@@ -1,0 +1,68 @@
+﻿{
+    "counts":  {
+                   "account":  1,
+                   "admin_profile":  1,
+                   "audit_event":  3,
+                   "bootstrap_installation":  1,
+                   "department":  1,
+                   "faculty":  1,
+                   "floor":  1,
+                   "major":  5,
+                   "password_credential":  1,
+                   "physical_room":  7
+               },
+    "revision":  "0002_wp23",
+    "bootstrapped":  true,
+    "references_verified":  true,
+    "audit_verified":  true,
+    "identity":  [
+                     "securelab_v6_clean_24bc91e7",
+                     "securelab_migrator"
+                 ],
+    "audit_events":  [
+                         {
+                             "sequence":  1,
+                             "command":  "seed_academic",
+                             "result":  "success",
+                             "principal":  "wp23_operator",
+                             "correlation_id":  "f828d1a9-f3d7-4713-ab1d-1f3a606ad7b8",
+                             "evidence":  {
+                                              "inserted":  7
+                                          },
+                             "canonical_version":  1
+                         },
+                         {
+                             "sequence":  2,
+                             "command":  "seed_physical_rooms",
+                             "result":  "success",
+                             "principal":  "wp23_operator",
+                             "correlation_id":  "f828d1a9-f3d7-4713-ab1d-1f3a606ad7b8",
+                             "evidence":  {
+                                              "inserted":  8
+                                          },
+                             "canonical_version":  1
+                         },
+                         {
+                             "sequence":  3,
+                             "command":  "bootstrap_admin",
+                             "result":  "success",
+                             "principal":  "wp23_operator",
+                             "correlation_id":  "e5b6c97e-9466-4bed-9133-830cd4207ebd",
+                             "evidence":  {
+
+                                          },
+                             "canonical_version":  1
+                         }
+                     ],
+    "pre_bootstrap_event_fingerprint":  "70d1f135e44e0bbdb7568e122c34d8612f81dd5e5c01c0bc1c6549d7bb78f611",
+    "admin_verified":  {
+                           "authorized_email_matches":  true,
+                           "active_admin":  true,
+                           "admin_code_matches":  true,
+                           "full_name_matches":  true,
+                           "can_provision":  true,
+                           "credential_format_argon2id":  true,
+                           "singleton_and_relationships":  true,
+                           "audit_target_matches_account":  true
+                       }
+}

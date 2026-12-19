@@ -1,0 +1,7 @@
+{
+  "source_database": "securelab_v6_clean_24bc91e7",
+  "format": "postgresql custom",
+  "location": "%LOCALAPPDATA%\\SecureLab-WP23-24bc91e7\\wp24-pre-migration.pgcustom",
+  "archive_catalog_verified": true,
+  "restore_not_executed": true
+}

@@ -1,0 +1,10 @@
+﻿{
+    "isolated_test_services_stopped":  true,
+    "isolated_real_chromium":  "1 passed (19.1s)",
+    "volumes_metadata_unchanged":  true,
+    "application_source_fingerprints_match_wp24":  true,
+    "application_source_fingerprints":  [
+                                            "Frontend 130B11FCBCB3BDB0FBFA14967083343F80797720CD333C9CA13D4EAD8D1BD4B8",
+                                            "Backend 3C7AC737004081083E2744BBAA1FED1C90C9064E1B3D13E95102AC1BAB1C6686"
+                                        ]
+}

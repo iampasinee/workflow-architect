@@ -13,6 +13,47 @@ import {
 } from 'lucide-react';
 import { Badge } from '../common/Badge';
 
+function AdminProfileIdentity({ name, code, email, roleLabel, codeLabel, avatar = name.charAt(0) }: {
+  name: string; code: string; email: string; roleLabel: string; codeLabel: string; avatar?: string;
+}) {
+  return <div className="flex items-center gap-4 border-b border-gray-100 pb-6">
+    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-red-600 text-xl font-bold text-white shadow-md">
+      {avatar}
+    </div>
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="break-words text-lg font-bold text-gray-900">{name}</h2>
+        <Badge variant="danger" size="sm"><Shield className="h-3 w-3" /><span>{roleLabel}</span></Badge>
+      </div>
+      <p className="mt-0.5 break-words text-xs text-gray-500">
+        {codeLabel} <span className="font-mono">{code} • {email}</span>
+      </p>
+    </div>
+  </div>;
+}
+
+export function AdminProfileView({ fullName, adminCode, email, canProvision }: {
+  fullName: string; adminCode: string; email: string; canProvision: boolean;
+}) {
+  return <div className="mx-auto max-w-3xl space-y-6 text-left">
+    <header className="border-b border-gray-200 pb-4">
+      <h1 className="text-2xl font-bold text-gray-900">ข้อมูลผู้ดูแลระบบ</h1>
+    </header>
+    <section className="space-y-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
+      <AdminProfileIdentity name={fullName} code={adminCode} email={email} roleLabel="ผู้ดูแลระบบ" codeLabel="รหัสผู้ดูแลระบบ" />
+      <dl className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
+        {[
+          ['สถานะบัญชี', 'ใช้งาน'],
+          ['สิทธิ์จัดเตรียมบัญชี', canProvision ? 'ได้รับสิทธิ์' : 'ไม่ได้รับสิทธิ์'],
+        ].map(([label, value]) => <div key={label} className="rounded-xl border border-gray-100 bg-gray-50 p-3.5">
+          <dt className="mb-1 font-medium text-gray-500">{label}</dt>
+          <dd className="text-sm font-semibold text-gray-900">{value}</dd>
+        </div>)}
+      </dl>
+    </section>
+  </div>;
+}
+
 export const AdminProfile: React.FC = () => {
   const { setRole, showToast, resetData, language } = useApp();
   const isThai = language === 'th';
@@ -54,24 +95,8 @@ export const AdminProfile: React.FC = () => {
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-200 p-6 shadow-xs space-y-6">
-        <div className="flex items-center gap-4 pb-6 border-b border-gray-100">
-          <div className="w-16 h-16 rounded-2xl bg-red-600 text-white flex items-center justify-center font-bold text-xl shadow-md">
-            P
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-gray-900">Dr. Pravit Chaiyaporn</h2>
-              <Badge variant="danger" size="sm">
-                <Shield className="w-3 h-3" />
-                <span>{isThai ? 'ผู้ดูแลระบบสูงสุด' : 'Super Administrator'}</span>
-              </Badge>
-            </div>
-            <p className="text-xs text-gray-500 mt-0.5 font-mono">
-              {isThai ? 'รหัสบุคลากร: ' : 'Staff Code: '}
-              ADM-1001 • pravit.c@icit.university.ac.th
-            </p>
-          </div>
-        </div>
+        <AdminProfileIdentity name="Dr. Pravit Chaiyaporn" code="ADM-1001" email="pravit.c@icit.university.ac.th" avatar="P"
+          roleLabel={isThai ? 'ผู้ดูแลระบบสูงสุด' : 'Super Administrator'} codeLabel={isThai ? 'รหัสบุคลากร:' : 'Staff Code:'} />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">

@@ -1,0 +1,34 @@
+﻿{
+    "test":  {
+                 "Networks":  [
+                                  "securelab-wp23-test-24bc91e7_database",
+                                  "securelab-wp23-test-24bc91e7_test_access"
+                              ],
+                 "ApiImage":  "sha256:d1bb8c5eada0760d6df76c7400e267cf0f1065c068ff9bb7fda46a774cd931e6",
+                 "Volume":  "securelab-wp23-test-24bc91e7_pgdata",
+                 "DatabasePorts":  {
+                                       "5432/tcp":  [
+                                                        {
+                                                            "HostIp":  "127.0.0.1",
+                                                            "HostPort":  "25434"
+                                                        }
+                                                    ]
+                                   },
+                 "ApiPort":  "28084",
+                 "Database":  "securelab_v6_test_wp23_24bc91e7",
+                 "Project":  "securelab-wp23-test-24bc91e7"
+             },
+    "app":  {
+                "Networks":  [
+                                 "securelab-wp23-app-24bc91e7_database"
+                             ],
+                "ApiImage":  "sha256:d1bb8c5eada0760d6df76c7400e267cf0f1065c068ff9bb7fda46a774cd931e6",
+                "Volume":  "securelab-wp23-app-24bc91e7_pgdata",
+                "DatabasePorts":  {
+
+                                  },
+                "ApiPort":  "28083",
+                "Database":  "securelab_v6_clean_24bc91e7",
+                "Project":  "securelab-wp23-app-24bc91e7"
+            }
+}

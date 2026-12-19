@@ -29,23 +29,57 @@ export const fileCountLabels = { exact: 'เท่ากับ', minimum: 'อ�
 export const normalizedExtensions = (extensions: string[]) =>
   [...new Set(extensions.map(normalizeFileExtension).filter(Boolean))];
 
+export const questionExtensionMode = (row?: QuestionSubmissionRequirement) =>
+  row?.extensionMode ?? (row?.allowedExtensions !== undefined ? 'custom_allow_list' : 'inherit_global');
+
+export const questionExtensionModeLabels = {
+  inherit_global: 'อิงตามข้อกำหนดโดยรวม',
+  custom_allow_list: 'กำหนดประเภทไฟล์เฉพาะข้อนี้',
+} as const;
+
 export function resolveQuestionPolicy(exam: ExamFilePolicy, questionNumber: number) {
   const global = normalizedExtensions(exam.fileRequirements.acceptedExtensions);
-  const policy = exam.fileRequirements.questionRequirements?.find((entry) => entry.questionNumber === questionNumber);
-  const extensions = policy?.allowedExtensions ? normalizedExtensions(policy.allowedExtensions).filter((ext) => global.includes(ext)) : global;
+  const policy = exam.fileRequirements.questionPolicyEnabled === false ? undefined : exam.fileRequirements.questionRequirements?.find((entry) => entry.questionNumber === questionNumber);
+  const unrestricted = exam.fileRequirements.extensionMode === 'allow_all';
+  const extensionMode = questionExtensionMode(policy);
+  const custom = extensionMode === 'custom_allow_list';
+  const extensions = custom ? normalizedExtensions(policy?.allowedExtensions ?? []).filter((ext) => unrestricted || global.includes(ext)) : global;
   const count = policy?.fileCount;
   return {
     policy,
     extensions,
+    extensionMode,
+    allowAll: unrestricted && !custom,
     count,
     quantities: (policy?.requiredExtensionCounts || []).map((item) => ({ ...item, extension: normalizeFileExtension(item.extension) })),
     maxFiles: count && count.mode !== 'minimum' ? count.count : undefined,
-    multiplePerExtension: Boolean(count || policy?.requiredExtensionCounts?.length),
+    multiplePerExtension: Boolean(unrestricted || count || policy?.requiredExtensionCounts?.length),
   };
 }
 
 export function questionPolicyError(exam: ExamFilePolicy): string | undefined {
   const { questionRequirements: requirements, acceptedExtensions, requiredFileCount } = exam.fileRequirements;
+  if (exam.fileRequirements.extensionMode) {
+    const all = exam.fileRequirements.extensionMode === 'allow_all';
+    const valid = (values: string[]) => values.length > 0 &&
+      new Set(values).size === values.length && values.every(ext => /^\.[a-z0-9]+$/.test(ext));
+    if (!all && !valid(acceptedExtensions)) return 'กรุณาเลือกประเภทไฟล์ที่อนุญาตโดยรวม';
+    if (exam.fileRequirements.questionPolicyEnabled !== true) return;
+    if (!validPositiveCount(exam.questionCount)) return 'จำนวนข้อสอบไม่ถูกต้อง';
+    const seen = new Set<number>();
+    for (const row of requirements ?? []) {
+      if (!validPositiveCount(row.questionNumber) || row.questionNumber > exam.questionCount || seen.has(row.questionNumber)) return 'หมายเลขข้อสอบไม่ถูกต้องหรือซ้ำกัน';
+      seen.add(row.questionNumber);
+      const label = `ข้อ ${row.questionNumber}`;
+      if (row.fileCount?.mode !== 'exact' || !validPositiveCount(row.fileCount.count) || row.requiredExtensionCounts?.length) return `${label} · ระบุจำนวนไฟล์ที่ต้องส่งเป็นจำนวนเต็มบวก`;
+      if (questionExtensionMode(row) === 'inherit_global') continue;
+      if (!row.allowedExtensions || !valid(row.allowedExtensions)) return `${label} · เลือกประเภทไฟล์อย่างน้อยหนึ่งประเภท`;
+      const conflicts = row.allowedExtensions.filter(ext => !acceptedExtensions.includes(ext));
+      if (!all && conflicts.length) return `${label} · นอกเหนือจากประเภทไฟล์โดยรวม ${conflicts.join(', ')}`;
+    }
+    if (seen.size !== exam.questionCount) return 'กรุณากำหนดประเภทและจำนวนไฟล์ให้ครบทุกข้อ';
+    return;
+  }
   if (requirements === undefined) return;
   if (!validPositiveCount(exam.questionCount)) return 'จำนวนข้อสอบไม่ถูกต้อง';
   if (!Array.isArray(requirements)) return 'รูปแบบเงื่อนไขรายข้อไม่ถูกต้อง';
@@ -107,9 +141,11 @@ export function normalizeQuestionRequirements(requirements?: QuestionSubmissionR
 export function answerFileError(exam: ExamFilePolicy, file: AnswerFileIdentity): string | undefined {
   const number = file.questionNumber;
   if (!validPositiveCount(number) || number > getExamQuestionCount(exam.questionCount)) return 'กรุณาเลือกข้อสอบที่ถูกต้อง';
-  const { extensions } = resolveQuestionPolicy(exam, number);
+  const { extensions, allowAll } = resolveQuestionPolicy(exam, number);
+  if (exam.fileRequirements.extensionMode && (!file.originalName.trim() || /[/\\\u0000-\u001f\u007f]/.test(file.originalName) ||
+    file.originalName === '.' || file.originalName === '..')) return 'ชื่อไฟล์ต้นฉบับไม่ถูกต้อง';
   const extension = getFileExtension(file.originalName);
-  if (!extensions.includes(extension)) return `ข้อ ${number} · ไม่อนุญาตไฟล์ ${extension || 'ที่ไม่มีนามสกุล'} รองรับ ${extensions.join(', ')}`;
+  if (!allowAll && !extensions.includes(extension)) return `ข้อ ${number} · ไม่อนุญาตไฟล์ ${extension || 'ที่ไม่มีนามสกุล'} รองรับ ${extensions.join(', ')}`;
   if (file.submissionName && getFileExtension(file.submissionName) !== extension) return 'นามสกุลของชื่อส่งไฟล์ไม่ตรงกับไฟล์ต้นฉบับ';
   if (!validPositiveCount(file.sizeBytes)) return 'ไฟล์ที่เลือกว่างเปล่าหรือมีขนาดไม่ถูกต้อง';
   if (file.sizeBytes > exam.fileRequirements.maxSizeMb * 1024 * 1024) return `ไฟล์มีขนาดเกิน ${exam.fileRequirements.maxSizeMb} MB`;
@@ -138,16 +174,20 @@ export function questionCompliance(exam: ExamFilePolicy, number: number, extensi
 
 export function submissionCompliance(exam: ExamFilePolicy, files: AnswerFileIdentity[]): SubmissionCompliance {
   const byQuestion = new Map<number, string[]>();
+  const issues: string[] = [];
+  let eligible = 0;
   for (const file of files) {
+    const failure = exam.fileRequirements.extensionMode && answerFileError(exam, file);
+    if (failure) { issues.push(failure); continue; }
+    eligible++;
     if (!file.questionNumber) continue;
     const group = byQuestion.get(file.questionNumber) || [];
     group.push(getFileExtension(file.originalName));
     byQuestion.set(file.questionNumber, group);
   }
-  const seen = new Set([...byQuestion.keys(), ...(exam.fileRequirements.questionRequirements || []).map((row) => row.questionNumber)]);
+  const seen = new Set([...byQuestion.keys(), ...(exam.fileRequirements.questionPolicyEnabled === false ? [] : exam.fileRequirements.questionRequirements || []).map((row) => row.questionNumber)]);
   const questions = [...seen].sort((a, b) => a - b).map((number) => questionCompliance(exam, number, byQuestion.get(number) || []));
-  const issues: string[] = [];
-  if (files.length < (exam.fileRequirements.requiredFileCount || 1)) issues.push(`ต้องมีไฟล์พร้อมส่งอย่างน้อย ${exam.fileRequirements.requiredFileCount || 1} ไฟล์`);
+  if (eligible < (exam.fileRequirements.requiredFileCount || 1)) issues.push(`ต้องมีไฟล์พร้อมส่งอย่างน้อย ${exam.fileRequirements.requiredFileCount || 1} ไฟล์`);
   const configError = questionPolicyError(exam);
   if (configError) issues.push(configError);
   return { status: issues.length || questions.some((item) => item.issues.length) ? 'incomplete' : 'complete', issues, questions };
@@ -155,9 +195,15 @@ export function submissionCompliance(exam: ExamFilePolicy, files: AnswerFileIden
 
 export function submissionPolicyChanged(previous: ExamFilePolicy, next: ExamFilePolicy) {
   const policy = ({ questionCount, fileRequirements }: ExamFilePolicy) => [
-    getExamQuestionCount(questionCount), normalizedExtensions(fileRequirements.acceptedExtensions).sort(),
+    getExamQuestionCount(questionCount), fileRequirements.extensionMode, fileRequirements.questionPolicyEnabled, normalizedExtensions(fileRequirements.acceptedExtensions).sort(),
     fileRequirements.maxSizeMb, fileRequirements.requiredFileCount, fileRequirements.filenamePattern,
-    fileRequirements.automaticFilenamePattern, normalizeQuestionRequirements(fileRequirements.questionRequirements),
+    fileRequirements.automaticFilenamePattern, normalizeQuestionRequirements(fileRequirements.questionRequirements)?.map(row => ({
+      questionNumber: row.questionNumber,
+      fileCount: row.fileCount,
+      extensionMode: questionExtensionMode(row),
+      allowedExtensions: questionExtensionMode(row) === 'custom_allow_list' ? row.allowedExtensions?.sort() : undefined,
+      requiredExtensionCounts: row.requiredExtensionCounts,
+    })),
   ];
   return JSON.stringify(policy(previous)) !== JSON.stringify(policy(next));
 }

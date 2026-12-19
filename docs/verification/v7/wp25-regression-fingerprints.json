@@ -1,0 +1,45 @@
+﻿{
+    "backend_source":  {
+                           "sha256":  "a8a308e7e59568cc8e6b2ae4142c86a199e22b5269584a24aabd28a5656b433d",
+                           "files":  32
+                       },
+    "backend_tests":  {
+                          "sha256":  "bd9b9f7b1a5a2d31b14ea3cd0c56d1d40ebeebd2e59b7cf534913fc77ad139cb",
+                          "files":  11
+                      },
+    "backend_runs":  [
+                         {
+                             "exit_code":  0,
+                             "errors":  0,
+                             "passed":  64,
+                             "warnings":  2,
+                             "skipped":  0,
+                             "run":  1,
+                             "duration_seconds":  58.16,
+                             "failed":  0
+                         },
+                         {
+                             "exit_code":  0,
+                             "errors":  0,
+                             "passed":  64,
+                             "warnings":  2,
+                             "skipped":  0,
+                             "run":  2,
+                             "duration_seconds":  103.82,
+                             "failed":  0
+                         }
+                     ],
+    "frontend_source":  {
+                            "sha256":  "366fb73688260469ad0cd43cd07c0568b3e059b2cd1554e3804ebb6d6e2e3ad2",
+                            "files":  136
+                        },
+    "browser_tests":  {
+                          "sha256":  "a5589c33a0f97117b68753f34c4a928fef6ed7c84275cccaa76d7c1bb5218c00",
+                          "files":  47
+                      },
+    "frontend_domain":  {
+                            "skipped":  0,
+                            "failed":  0,
+                            "passed":  279
+                        }
+}

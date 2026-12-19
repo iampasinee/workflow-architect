@@ -69,14 +69,10 @@ test('12 17 18 20: real irregular Room, guarded references, Student workstation 
   await schedule(page, 'B4-08');
   await expect(page.getByLabel('ห้องสอบ *').locator('option:checked')).toHaveText('B4-08 — พร้อมสอบ 38 เครื่อง');
   await review(page, async () => {
-    await page.getByLabel('จำนวนข้อสอบ *').fill('2');
-    await page.getByRole('button', { name: '.py', exact: true }).click();
+    await page.getByLabel('จำนวนข้อสอบ *').fill('1');
+    await page.getByRole('checkbox', { name: 'อนุญาตทุกประเภทไฟล์' }).check();
     await page.getByRole('checkbox', { name: 'กำหนดเงื่อนไขการส่งไฟล์แยกรายข้อ' }).check();
-    const question = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^ข้อ 1$/ }) });
-    await question.locator('summary').first().click();
-    await question.getByRole('checkbox', { name: 'กำหนดจำนวนไฟล์' }).check();
-    await question.getByRole('checkbox', { name: 'กำหนดนามสกุลไฟล์ที่อนุญาต' }).check();
-    await question.getByRole('checkbox', { name: '.py', exact: true }).check();
+    await expect(page.getByRole('group', { name: 'ประเภทไฟล์ ข้อที่ 1' }).getByRole('radio', { name: 'อิงตามข้อกำหนดโดยรวม' })).toBeChecked();
   });
   const exam = await publish(page, section.id!);
   const initial = await assignments(page, exam.id);
@@ -186,10 +182,10 @@ test('12 17 18 20: real irregular Room, guarded references, Student workstation 
   await capture(page, 'historical-submission.png');
   await page.reload();
   const historical = (await exams(page)).find(({ id }) => id === exam.id)!;
-  expect(historical).toMatchObject({ sectionId: section.id, questionCount: 2, submissionPolicyLocked: true, eligibleStudentIds: ['std_0002'] });
+  expect(historical).toMatchObject({ sectionId: section.id, questionCount: 1, submissionPolicyLocked: true, eligibleStudentIds: ['std_0002'] });
   expect(historical.fileRequirements).toEqual(exam.fileRequirements);
   expect(historical.fileRequirements.questionRequirements).toEqual([
-    { questionNumber: 1, fileCount: { mode: 'exact', count: 1 }, allowedExtensions: ['.py'] },
+    { questionNumber: 1, extensionMode: 'inherit_global', fileCount: { mode: 'exact', count: 1 } },
   ]);
   expect((await submissions(page)).find(({ id }) => id === submitted.id)).toEqual(submitted);
   expect(await blobBytes(page, file.uploadId!)).toBe(bytes);

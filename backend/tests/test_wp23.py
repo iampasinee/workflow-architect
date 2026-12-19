@@ -221,7 +221,7 @@ def reset_wp23():
     yield
     config = Config("alembic.ini")
     command.downgrade(config, "0001_foundation")
-    command.upgrade(config, "head")
+    command.upgrade(config, WP23_REVISION)
 
 
 @pytest.mark.postgres

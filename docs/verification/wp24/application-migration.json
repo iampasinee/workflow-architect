@@ -1,0 +1,80 @@
+{
+  "database_preserved": true,
+  "exact_admin_id_and_credential_preserved": true,
+  "audit_chain_and_preexisting_event_digests_preserved": true,
+  "references_preserved": true,
+  "before": {
+    "tables": [
+      "alembic_version",
+      "account",
+      "faculty",
+      "floor",
+      "admin_profile",
+      "audit_event",
+      "bootstrap_installation",
+      "department",
+      "password_credential",
+      "physical_room",
+      "major"
+    ],
+    "revision": "0002_wp23",
+    "identity": [
+      "securelab_v6_clean_24bc91e7",
+      "securelab_migrator"
+    ],
+    "audit_events": 3,
+    "first_use": null,
+    "auth_counts": {},
+    "reference_counts": {
+      "faculty": 1,
+      "department": 1,
+      "major": 5,
+      "floor": 1,
+      "physical_room": 7
+    }
+  },
+  "after": {
+    "tables": [
+      "alembic_version",
+      "idempotency_record",
+      "account",
+      "admin_profile",
+      "bootstrap_installation",
+      "faculty",
+      "floor",
+      "department",
+      "physical_room",
+      "major",
+      "audit_event",
+      "account_session",
+      "auth_rate_bucket",
+      "account_activation",
+      "password_recovery",
+      "password_credential"
+    ],
+    "revision": "0003_wp24",
+    "identity": [
+      "securelab_v6_clean_24bc91e7",
+      "securelab_migrator"
+    ],
+    "audit_events": 3,
+    "first_use": true,
+    "auth_counts": {
+      "account_session": 0,
+      "account_activation": 0,
+      "password_recovery": 0,
+      "idempotency_record": 0,
+      "auth_rate_bucket": 0
+    },
+    "reference_counts": {
+      "faculty": 1,
+      "department": 1,
+      "major": 5,
+      "floor": 1,
+      "physical_room": 7
+    }
+  },
+  "api_readiness_http": 200,
+  "anonymous_auth_status": 401,
+  "actual_owner_password_used": false
+}

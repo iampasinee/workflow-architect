@@ -76,13 +76,27 @@ function renumber(draft: TeachingAssignmentInput, courses: Course[]): TeachingAs
 
 const courseMatches = (course: Course, query: string) => `${course.courseCode} ${course.courseName}`.toLowerCase().includes(query.trim().toLowerCase());
 
-export function TeachingAssignmentDialog({ term, years, preferredCourseId, onClose }: {
+interface WizardProps {
   term: CourseTerm; years: number[]; preferredCourseId?: string; onClose: () => void;
+}
+
+export function TeachingAssignmentDialog(props: WizardProps) {
+  const context = useApp();
+  return <TeachingAssignmentView {...props} {...context} />;
+}
+
+type WizardSource = ReturnType<typeof useApp>;
+type SaveResult = ReturnType<WizardSource['saveTeachingAssignment']>;
+
+export function TeachingAssignmentView({ term, years, preferredCourseId, onClose, courses, teachers,
+  academicState, saveTeachingAssignment, refreshCourses,
+}: WizardProps & Pick<WizardSource, 'courses' | 'teachers' | 'academicState'> & {
+  saveTeachingAssignment: (draft: TeachingAssignmentInput) => SaveResult | Promise<SaveResult>;
+  refreshCourses?: () => Promise<Course[]>;
 }) {
-  const { courses, teachers, academicState, saveTeachingAssignment } = useApp();
   const catalog = courses.filter((course) => course.status === 'active');
   const activeTeachers = teachers.filter((teacher) => teacher.accountStatus === 'active');
-  const [recovered] = useState(readRecoveryDraft);
+  const [recovered] = useState(() => refreshCourses ? null : readRecoveryDraft());
   const [step, setStep] = useState(recovered ? 1 : 0);
   const [draft, setDraft] = useState<TeachingAssignmentInput>(() => {
     if (recovered) return renumber(recovered, courses);
@@ -98,6 +112,7 @@ export function TeachingAssignmentDialog({ term, years, preferredCourseId, onClo
   const [courseSearch, setCourseSearch] = useState('');
   const [sharedCoTeachers, setSharedCoTeachers] = useState<Record<string, string[]>>({});
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const primaryTeacher = activeTeachers.find((teacher) => teacher.id === draft.primaryTeacherId);
   const teacherCandidates = activeTeachers.filter((teacher) =>
     (!teacherFaculty || teacher.facultyId === teacherFaculty) &&
@@ -130,13 +145,27 @@ export function TeachingAssignmentDialog({ term, years, preferredCourseId, onClo
     setStep(next);
   }
 
-  function confirm() {
-    const result = saveTeachingAssignment(draft);
-    if (result.success) onClose();
-    else setError(result.error || 'เปิดตอนเรียนไม่สำเร็จ');
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await saveTeachingAssignment(draft);
+      if (result.success) onClose();
+      else setError(result.error || 'เปิดตอนเรียนไม่สำเร็จ');
+    } finally { setBusy(false); }
   }
 
-  function reloadDraft() {
+  async function reloadDraft() {
+    if (refreshCourses) {
+      setBusy(true);
+      try {
+        setDraft(renumber(draft, await refreshCourses()));
+        changeStep(1);
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'โหลดข้อมูลล่าสุดไม่สำเร็จ');
+      } finally { setBusy(false); }
+      return;
+    }
     try {
       sessionStorage.setItem(recoveryKey, JSON.stringify(draft));
       window.location.reload();
@@ -145,12 +174,12 @@ export function TeachingAssignmentDialog({ term, years, preferredCourseId, onClo
     }
   }
 
-  return <Modal isOpen title="เปิดตอนเรียนใหม่" onClose={onClose} maxWidth={step === 0 ? '2xl' : step === 1 ? 'wide' : '4xl'} footer={
+  return <Modal isOpen title="เปิดตอนเรียนใหม่" onClose={onClose} busy={busy} maxWidth={step === 0 ? '2xl' : step === 1 ? 'wide' : '4xl'} footer={
     <div className="flex w-full flex-wrap items-center justify-between gap-2">
-      <button type="button" onClick={onClose} className={button}>ยกเลิก</button>
+      <button type="button" onClick={onClose} disabled={busy} className={button}>ยกเลิก</button>
       <div className="flex flex-wrap gap-2">
-        {step > 0 && <button type="button" onClick={() => changeStep(step - 1)} className={button}>ย้อนกลับ</button>}
-        {step === 2 ? <button type="button" onClick={confirm} disabled={numbersChanged || Boolean(review?.problems.length) || Boolean(error)} className={primary}>ยืนยันเปิด {total} ตอนเรียน</button>
+        {step > 0 && <button type="button" onClick={() => changeStep(step - 1)} disabled={busy} className={button}>ย้อนกลับ</button>}
+        {step === 2 ? <button type="button" onClick={confirm} disabled={busy || numbersChanged || Boolean(review?.problems.length) || Boolean(error)} className={primary}>ยืนยันเปิด {total} ตอนเรียน</button>
           : <button type="button" onClick={() => changeStep(step + 1)} className={primary}
               disabled={step === 0
                 ? !primaryTeacher || !isFullAcademicYear(draft.academicYear) || !isCourseSemester(draft.semester)
@@ -309,7 +338,10 @@ export function TeachingAssignmentDialog({ term, years, preferredCourseId, onClo
       </>}
       {(error || Boolean(review?.problems.length)) && <div role="alert" className="space-y-1 rounded-xl bg-red-50 p-3 text-sm text-red-800">
         {error && <p>{error}</p>}{review?.problems.map((problem, index) => <p key={index}>{problem}</p>)}
-        {error.includes('โหลดหน้าใหม่') && <div className="space-y-1"><p>หลังโหลดใหม่ เปิดเมนูนี้อีกครั้งเพื่อทบทวนร่างที่คำนวณหมายเลขใหม่</p><button type="button" onClick={reloadDraft} className={button}>เก็บร่างและโหลดข้อมูลล่าสุด</button></div>}
+        {error.includes('โหลดหน้าใหม่') && <div className="space-y-1">
+          {!refreshCourses && <p>หลังโหลดใหม่ เปิดเมนูนี้อีกครั้งเพื่อทบทวนร่างที่คำนวณหมายเลขใหม่</p>}
+          <button type="button" disabled={busy} onClick={reloadDraft} className={button}>เก็บร่างและโหลดข้อมูลล่าสุด</button>
+        </div>}
       </div>}
     </div>
   </Modal>;

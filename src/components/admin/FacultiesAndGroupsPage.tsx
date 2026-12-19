@@ -15,7 +15,8 @@ import {
   Workflow,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { AcademicInput, AcademicRecord, AcademicTier } from '../../types/academic';
+import { AcademicInput, AcademicRecord, AcademicResult, AcademicState, AcademicStatus, AcademicTier } from '../../types/academic';
+import type { Course, Student } from '../../types';
 import {
   academicDeleteError,
   academicLabels,
@@ -25,11 +26,11 @@ import {
   studentsInAcademicRecord,
   validateAcademicInput,
 } from '../../services/academicState';
-import { AcademicCascade, AcademicSelection, emptyAcademicSelection } from './AcademicCascade';
+import { AcademicCascadeView, AcademicSelection, emptyAcademicSelection } from './AcademicCascade';
 import { Modal } from '../common/Modal';
 import { academicSettings, calculateYearLevelFromAdmissionYear, getAdmissionCode, getAdmissionYearOptions } from '../../utils/academicYear';
 import { AcademicStructureWizard } from './AcademicStructureWizard';
-import { AcademicStructureTransactionResult } from '../../services/academicStructureWizard';
+import { AcademicStructureTransactionResult, AcademicStructureWizardDraft } from '../../services/academicStructureWizard';
 import { remainingLegacyAcademicIds } from '../../services/academicDemoMigration';
 
 const tabs: Array<{ tier: AcademicTier; icon: React.ElementType }> = [
@@ -59,15 +60,41 @@ const emptyInput: AcademicInput = {
 };
 
 export const FacultiesAndGroupsPage: React.FC = () => {
-  const {
+  const app = useApp();
+  return <FacultiesAndGroupsView {...app} currentAcademicYear={academicSettings.currentAcademicYear}
+    legacyAcademicIds={remainingLegacyAcademicIds(app.academicState)} />;
+};
+
+type SaveResult = AcademicResult | Promise<AcademicResult>;
+
+interface FacultiesAndGroupsProps {
+  academicState: AcademicState;
+  currentAcademicYear: number;
+  students: Student[];
+  courses: Course[];
+  legacyAcademicIds?: string[];
+  busy?: boolean;
+  saveAcademicRecord: (tier: AcademicTier, input: AcademicInput, id?: string) => SaveResult;
+  deleteAcademicRecord: (tier: AcademicTier, id: string) => SaveResult;
+  setAcademicStatus: (tier: AcademicTier, id: string, status: AcademicStatus) => SaveResult;
+  assignStudentsToClassGroup?: (groupId: string, studentIds: string[], allowReassign?: boolean) => SaveResult;
+  saveAcademicStructure: (draft: AcademicStructureWizardDraft) =>
+    (AcademicStructureTransactionResult & AcademicResult) | Promise<AcademicStructureTransactionResult & AcademicResult>;
+}
+
+export const FacultiesAndGroupsView: React.FC<FacultiesAndGroupsProps> = ({
     academicState,
+    currentAcademicYear,
+    legacyAcademicIds,
+    busy,
     students,
     courses,
     saveAcademicRecord,
     deleteAcademicRecord,
     setAcademicStatus,
     assignStudentsToClassGroup,
-  } = useApp();
+    saveAcademicStructure,
+}) => {
   const [tier, setTier] = useState<AcademicTier>('faculties');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -76,6 +103,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
   const [editor, setEditor] = useState<{ tier: AcademicTier; id?: string } | null>(null);
   const [detail, setDetail] = useState<{ tier: AcademicTier; id: string } | null>(null);
   const [confirm, setConfirm] = useState<{ action: 'delete' | 'status'; tier: AcademicTier; id: string } | null>(null);
+  const [confirmError, setConfirmError] = useState('');
   const [form, setForm] = useState<AcademicInput>(emptyInput);
   const [error, setError] = useState('');
   const [assigningGroupId, setAssigningGroupId] = useState<string | null>(null);
@@ -106,7 +134,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
       admissionYear: record && 'admissionYear' in record
         ? record.admissionYear
         : recordTier === 'classGroups'
-          ? Number(admissionYearFilter) || academicSettings.currentAcademicYear
+          ? Number(admissionYearFilter) || currentAcademicYear
           : undefined,
       status: record?.status || 'active',
     });
@@ -115,7 +143,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
   };
 
   const formError = editor
-    ? validateAcademicInput(academicState, editor.tier, normalizeAcademicInput(form), editor.id)
+    ? validateAcademicInput(academicState, editor.tier, normalizeAcademicInput(form), editor.id, currentAcademicYear)
     : undefined;
   const editorGroupLocked = Boolean(editor?.tier === 'classGroups' && editor.id && (
     students.some((student) => student.classGroupId === editor.id) ||
@@ -150,16 +178,16 @@ export const FacultiesAndGroupsPage: React.FC = () => {
     setError('');
   };
 
-  const assignStudents = () => {
-    if (!assigningGroup || !selectedStudentIds.length) return;
-    const result = assignStudentsToClassGroup(assigningGroup.id, selectedStudentIds, confirmReassignment);
+  const assignStudents = async () => {
+    if (!assigningGroup || !selectedStudentIds.length || !assignStudentsToClassGroup) return;
+    const result = await assignStudentsToClassGroup(assigningGroup.id, selectedStudentIds, confirmReassignment);
     if (result.success) setAssigningGroupId(null);
     else setError(result.error || 'ไม่สามารถเพิ่มนักศึกษาเข้ากลุ่มได้');
   };
 
-  const save = () => {
-    if (!editor) return;
-    const result = saveAcademicRecord(editor.tier, form, editor.id);
+  const save = async () => {
+    if (!editor || busy) return;
+    const result = await saveAcademicRecord(editor.tier, form, editor.id);
     if (result.success) setEditor(null);
     else setError(result.error || 'ไม่สามารถบันทึกข้อมูลได้');
   };
@@ -182,8 +210,8 @@ export const FacultiesAndGroupsPage: React.FC = () => {
       {[
         { label: 'ดูรายละเอียด', icon: Eye, action: () => setDetail({ tier, id: record.id }) },
         { label: 'แก้ไข', icon: Pencil, action: () => openEditor(tier, record) },
-        { label: record.status === 'active' ? 'ปิดใช้งาน' : 'เปิดใช้งาน', icon: Power, action: () => setConfirm({ action: 'status', tier, id: record.id }) },
-        { label: 'ลบ', icon: Trash2, action: () => setConfirm({ action: 'delete', tier, id: record.id }) },
+        { label: record.status === 'active' ? 'ปิดใช้งาน' : 'เปิดใช้งาน', icon: Power, action: () => { setConfirmError(''); setConfirm({ action: 'status', tier, id: record.id }); } },
+        { label: 'ลบ', icon: Trash2, action: () => { setConfirmError(''); setConfirm({ action: 'delete', tier, id: record.id }); } },
       ].map(({ label, icon: Icon, action }) => <button key={label} type="button" onClick={action} title={label} aria-label={label} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-blue-600"><Icon className="h-4 w-4" /></button>)}
     </div>
   );
@@ -194,8 +222,8 @@ export const FacultiesAndGroupsPage: React.FC = () => {
 
   return (
     <div className="min-w-0 space-y-5">
-      {remainingLegacyAcademicIds(academicState).length > 0 && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-        เก็บข้อมูลวิชาการเดิมที่ต้องตรวจสอบไว้ · {remainingLegacyAcademicIds(academicState).join(', ')}
+      {Boolean(legacyAcademicIds?.length) && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        เก็บข้อมูลวิชาการเดิมที่ต้องตรวจสอบไว้ · {legacyAcademicIds?.join(', ')}
       </p>}
       <header className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
@@ -223,7 +251,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div role="tablist" aria-label="โครงสร้างการศึกษา" className="flex border-b border-slate-200 bg-slate-50/60 px-3 pt-2">
+        <div role="tablist" aria-label="โครงสร้างการศึกษา" className="grid grid-cols-2 border-b border-slate-200 bg-slate-50/60 px-3 pt-2 sm:flex">
           {tabs.map(({ tier: key, icon: Icon }) => <button
             key={key}
             type="button"
@@ -243,7 +271,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
               <span>ค้นหา</span>
               <span className="relative block"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={searchPlaceholders[tier]} className={`${inputClass} pl-9`} /></span>
             </label>
-            {tier !== 'faculties' && <AcademicCascade value={filter} onChange={setFilter} depth={parentDepth[tier]} activeOnly={false} />}
+            {tier !== 'faculties' && <AcademicCascadeView academicState={academicState} value={filter} onChange={setFilter} depth={parentDepth[tier]} activeOnly={false} />}
             {tier === 'classGroups' && <label className="space-y-1 text-xs font-semibold text-slate-700"><span>ปีที่เข้าศึกษา</span><input type="number" min="2500" value={admissionYearFilter} onChange={(event) => setAdmissionYearFilter(event.target.value)} placeholder="ทุกปีที่เข้าศึกษา" className={inputClass} /></label>}
             <label className="space-y-1 text-xs font-semibold text-slate-700"><span>สถานะ</span><select aria-label="สถานะ" value={status} onChange={(event) => setStatus(event.target.value)} className={inputClass}>
               <option value="">ทุกสถานะ</option><option value="active">เปิดใช้งาน</option><option value="inactive">ปิดใช้งาน</option>
@@ -279,7 +307,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
                   {tier === 'faculties' && <><td className="px-4 py-4 text-slate-600">{departmentCount} ภาควิชา</td><td className="px-4 py-4 text-slate-600">{majorCount} สาขาวิชา</td></>}
                   {tier === 'departments' && <><td className="px-4 py-4 text-slate-600">{path.faculty?.name || '—'}</td><td className="px-4 py-4 text-slate-600">{majorCount} สาขาวิชา</td></>}
                   {tier === 'majors' && <><td className="px-4 py-4 text-slate-600">{path.department?.name || '—'}</td><td className="px-4 py-4 text-slate-500">{path.faculty?.name || '—'}</td></>}
-                  {tier === 'classGroups' && 'admissionYear' in record && <><td className="px-4 py-4 text-slate-600">{path.major ? `[${path.major.code}] ${path.major.name}` : '—'}</td><td className="px-4 py-4 font-semibold">ปีที่เข้าศึกษา {getAdmissionCode(record.admissionYear)}</td><td className="px-4 py-4">{calculateYearLevelFromAdmissionYear(record.admissionYear).isValid ? `ชั้นปี ${calculateYearLevelFromAdmissionYear(record.admissionYear).yearLevel}` : '—'}</td><td className="px-4 py-4">{studentsInAcademicRecord(academicState, students, tier, record.id).length} คน</td></>}
+                  {tier === 'classGroups' && 'admissionYear' in record && <><td className="px-4 py-4 text-slate-600">{path.major ? `[${path.major.code}] ${path.major.name}` : '—'}</td><td className="px-4 py-4 font-semibold">ปีที่เข้าศึกษา {getAdmissionCode(record.admissionYear)}</td><td className="px-4 py-4">{calculateYearLevelFromAdmissionYear(record.admissionYear, currentAcademicYear).isValid ? `ชั้นปี ${calculateYearLevelFromAdmissionYear(record.admissionYear, currentAcademicYear).yearLevel}` : '—'}</td><td className="px-4 py-4">{studentsInAcademicRecord(academicState, students, tier, record.id).length} คน</td></>}
                   <td className="px-4 py-4"><span className={`rounded-full border px-2 py-1 text-[10px] ${record.status === 'active' ? 'border-teal-200 bg-teal-50 text-teal-700' : 'border-slate-200 bg-slate-100 text-slate-500'}`}>{record.status === 'active' ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span></td>
                   <td className="px-3 py-3">{renderActions(record)}</td>
                 </tr>;
@@ -290,16 +318,16 @@ export const FacultiesAndGroupsPage: React.FC = () => {
         </div>
       </section>
 
-      <Modal isOpen={Boolean(editor)} onClose={() => setEditor(null)} title={`${editor?.id ? 'แก้ไข' : 'เพิ่ม'}${editor ? academicLabels[editor.tier] : ''}`} maxWidth="640">
+      <Modal isOpen={Boolean(editor)} onClose={() => { if (!busy) setEditor(null); }} title={`${editor?.id ? 'แก้ไข' : 'เพิ่ม'}${editor ? academicLabels[editor.tier] : ''}`} maxWidth="640">
         {editor && <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (formError) setError(formError); else save(); }}>
-          {editor.tier !== 'faculties' && <AcademicCascade
+          {editor.tier !== 'faculties' && <AcademicCascadeView academicState={academicState}
             value={{ facultyId: form.facultyId, departmentId: form.departmentId, majorId: form.majorId || '' }}
             onChange={(selection) => setForm((current) => ({ ...current, facultyId: selection.facultyId, departmentId: selection.departmentId, majorId: selection.majorId }))}
             depth={editor.tier === 'departments' ? 1 : editor.tier === 'majors' ? 2 : 3}
             retained={editor.id ? { facultyId: form.facultyId, departmentId: form.departmentId, majorId: form.majorId || '' } : undefined}
             disabled={editorGroupLocked}
           />}
-          {editor.tier === 'classGroups' && <label className="block space-y-1 text-xs font-semibold"><span>ปีที่เข้าศึกษา</span><select required disabled={editorGroupLocked} value={form.admissionYear || ''} onChange={(event) => setForm({ ...form, admissionYear: Number(event.target.value) || undefined })} className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-500`}><option value="">เลือกปีที่เข้าศึกษา</option>{getAdmissionYearOptions().map((year) => <option key={year} value={year}>{getAdmissionCode(year)}</option>)}</select><span className="block font-normal text-slate-500">จัดเก็บเป็นปีการศึกษาเต็ม เช่น 67 = 2567</span></label>}
+          {editor.tier === 'classGroups' && <label className="block space-y-1 text-xs font-semibold"><span>ปีที่เข้าศึกษา</span><select required disabled={editorGroupLocked} value={form.admissionYear || ''} onChange={(event) => setForm({ ...form, admissionYear: Number(event.target.value) || undefined })} className={`${inputClass} disabled:bg-slate-100 disabled:text-slate-500`}><option value="">เลือกปีที่เข้าศึกษา</option>{getAdmissionYearOptions(currentAcademicYear).map((year) => <option key={year} value={year}>{getAdmissionCode(year)}</option>)}</select><span className="block font-normal text-slate-500">จัดเก็บเป็นปีการศึกษาเต็ม เช่น 67 = 2567</span></label>}
           {editor.tier === 'classGroups'
             ? <label className="block space-y-1 text-xs font-semibold"><span>รหัสกลุ่ม</span><input readOnly value={generatedClassGroupCode(academicState, form.majorId, form.admissionYear, editor.id)} placeholder="ระบบจะสร้างรหัสหลังเลือกสาขาวิชาและปีที่เข้าศึกษา" className={`${inputClass} bg-slate-100 font-mono text-slate-700`} /><span className="block font-normal text-slate-500">รหัสถูกสร้างอัตโนมัติและไม่สามารถแก้ไขโดยตรง</span></label>
             : <label className="block space-y-1 text-xs font-semibold"><span>รหัส{academicLabels[editor.tier]}</span><input required value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} className={inputClass} /></label>}
@@ -307,7 +335,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
           <label className="block space-y-1 text-xs font-semibold"><span>สถานะ</span><select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as AcademicInput['status'] })} className={inputClass}><option value="active">เปิดใช้งาน</option><option value="inactive">ปิดใช้งาน</option></select></label>
           {editorGroupLocked && <p className="rounded-xl bg-blue-50 p-3 text-xs text-blue-800">กลุ่มนี้มีนักศึกษาหรือตอนเรียนอ้างอิงอยู่ จึงล็อกสาขาวิชา ปีที่เข้าศึกษา และรหัสกลุ่มเพื่อรักษาความถูกต้องของข้อมูล</p>}
           {(formError || error) && <p role="alert" className="text-xs text-red-600">{formError || error}</p>}
-          <div className="flex justify-end gap-2 border-t pt-4"><button type="button" onClick={() => setEditor(null)} className={`${buttonClass} border`}>ยกเลิก</button><button disabled={Boolean(formError)} className={`${buttonClass} bg-blue-600 text-white`}>บันทึก</button></div>
+          <div className="flex justify-end gap-2 border-t pt-4"><button type="button" disabled={busy} onClick={() => setEditor(null)} className={`${buttonClass} border`}>ยกเลิก</button><button disabled={busy || Boolean(formError)} className={`${buttonClass} bg-blue-600 text-white`}>บันทึก</button></div>
         </form>}
       </Modal>
 
@@ -347,7 +375,7 @@ export const FacultiesAndGroupsPage: React.FC = () => {
           const groupStudents = detail.tier === 'classGroups'
             ? studentsInAcademicRecord(academicState, students, detail.tier, detailRecord.id)
             : [];
-          return <div className="space-y-5"><dl className="space-y-3 text-sm">{detailRows.map(([label, value]) => <div key={label} className="flex justify-between gap-4 border-b pb-2"><dt className="text-slate-500">{label}</dt><dd className="text-right font-semibold">{value}</dd></div>)}</dl>{detail.tier === 'classGroups' && <section className="space-y-3 border-t pt-4"><div className="flex items-center justify-between gap-3"><h3 className="font-bold text-slate-900">นักศึกษาในกลุ่ม</h3><button type="button" onClick={() => openAssignment(detailRecord.id)} className={`${buttonClass} bg-blue-600 text-white`}><UserPlus className="h-4 w-4" />เพิ่มนักศึกษา</button></div>{groupStudents.length ? <div className="max-h-64 divide-y overflow-y-auto rounded-xl border">{groupStudents.map((student) => <div key={student.id} className="flex justify-between gap-3 px-3 py-2 text-xs"><span className="font-semibold">{student.fullName}</span><span className="font-mono text-slate-500">{student.studentCode}</span></div>)}</div> : <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">ยังไม่มีนักศึกษาในกลุ่มนี้</p>}</section>}</div>;
+          return <div className="space-y-5"><dl className="space-y-3 text-sm">{detailRows.map(([label, value]) => <div key={label} className="flex justify-between gap-4 border-b pb-2"><dt className="text-slate-500">{label}</dt><dd className="text-right font-semibold">{value}</dd></div>)}</dl>{detail.tier === 'classGroups' && <section className="space-y-3 border-t pt-4"><div className="flex items-center justify-between gap-3"><h3 className="font-bold text-slate-900">นักศึกษาในกลุ่ม</h3><button type="button" disabled={!assignStudentsToClassGroup} onClick={() => openAssignment(detailRecord.id)} className={`${buttonClass} bg-blue-600 text-white`}><UserPlus className="h-4 w-4" />เพิ่มนักศึกษา</button></div>{groupStudents.length ? <div className="max-h-64 divide-y overflow-y-auto rounded-xl border">{groupStudents.map((student) => <div key={student.id} className="flex justify-between gap-3 px-3 py-2 text-xs"><span className="font-semibold">{student.fullName}</span><span className="font-mono text-slate-500">{student.studentCode}</span></div>)}</div> : <p className="rounded-xl bg-slate-50 p-4 text-center text-xs text-slate-500">ยังไม่มีนักศึกษาในกลุ่มนี้</p>}</section>}</div>;
         })()}
       </Modal>
 
@@ -375,16 +403,18 @@ export const FacultiesAndGroupsPage: React.FC = () => {
       <Modal isOpen={Boolean(confirmRecord)} onClose={() => setConfirm(null)} title={confirm?.action === 'delete' ? 'ยืนยันการลบ' : 'ยืนยันการเปลี่ยนสถานะ'}>
         {confirm && confirmRecord && <div className="space-y-4 text-sm">
           {deleteError ? <p role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-800"><AlertTriangle className="mb-2 h-5 w-5" />{deleteError}</p> : <p>ยืนยัน{confirm.action === 'delete' ? 'ลบ' : confirmRecord.status === 'active' ? 'ปิดใช้งาน' : 'เปิดใช้งาน'} “{confirmRecord.name}” หรือไม่?</p>}
-          <div className="flex justify-end gap-2"><button type="button" onClick={() => setConfirm(null)} className={`${buttonClass} border`}>{deleteError ? 'ปิด' : 'ยกเลิก'}</button>{!deleteError && <button type="button" className={`${buttonClass} bg-blue-600 text-white`} onClick={() => {
-            const result = confirm.action === 'delete'
+          {confirmError && <p role="alert" className="text-red-700">{confirmError}</p>}<div className="flex justify-end gap-2"><button type="button" disabled={busy} onClick={() => setConfirm(null)} className={`${buttonClass} border`}>{deleteError ? 'ปิด' : 'ยกเลิก'}</button>{!deleteError && <button type="button" className={`${buttonClass} bg-blue-600 text-white`} disabled={busy} onClick={async () => {
+            const result = await (confirm.action === 'delete'
               ? deleteAcademicRecord(confirm.tier, confirm.id)
-              : setAcademicStatus(confirm.tier, confirm.id, confirmRecord.status === 'active' ? 'inactive' : 'active');
-            if (result.success) setConfirm(null);
+              : setAcademicStatus(confirm.tier, confirm.id, confirmRecord.status === 'active' ? 'inactive' : 'active'));
+            if (result.success) setConfirm(null); else setConfirmError(result.error || 'ไม่สามารถบันทึกข้อมูลได้');
           }}>ยืนยัน</button>}</div>
         </div>}
       </Modal>
 
-      {wizardOpen && <AcademicStructureWizard onClose={() => setWizardOpen(false)} onSuccess={finishWizard} />}
+      {wizardOpen && <AcademicStructureWizard onClose={() => setWizardOpen(false)} onSuccess={finishWizard}
+        academicState={academicState} currentAcademicYear={currentAcademicYear} saveAcademicStructure={saveAcademicStructure}
+        busy={busy} />}
     </div>
   );
 };

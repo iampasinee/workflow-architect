@@ -1,7 +1,8 @@
 import { Modal } from '../common/Modal';
 import { QuestionRequirementsTable } from '../common/QuestionRequirementsTable';
+import { FileExtensionSelectorDialog } from './FileExtensionSelectorDialog';
+import { questionExtensionMode, questionExtensionModeLabels, questionPolicyError, resolveQuestionPolicy, validPositiveCount } from '../../services/questionSubmission';
 import { QuestionSubmissionFields } from './QuestionSubmissionFields';
-import { validPositiveCount } from '../../services/questionSubmission';
 import { formatSemester, parseCourseSemester } from '../../utils/academicPeriod';
 import { useAcademicPeriod } from '../../utils/academicCalendar';
 import { formatExamArea } from '../../services/examArea';
@@ -43,6 +44,7 @@ import {
   examTypeLabels,
   examNameSuffix,
   wizardExamName,
+  withQuestionPolicyDefaults,
   getExamResourceMeaning,
   getNextPolicySubStep,
   getPreviousPolicySubStep,
@@ -50,7 +52,6 @@ import {
   getSelectedExamResources,
   initialPolicySubStep,
   isFinalPolicySubStep,
-  normalizeFileExtension,
   normalizeResourceValue,
   policySubSteps,
   recommendedBlockedResources,
@@ -106,44 +107,43 @@ const ErrorText: React.FC<{ message?: string }> = ({ message }) => message
   ? <p role="alert" className="mt-1 text-xs font-medium text-red-600">{message}</p>
   : null;
 
-export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
-  editingExam,
-  initialDraft,
-  onClose,
-  onSaved,
-}) => {
+type WizardContext = ReturnType<typeof useApp>;
+type WizardData = Pick<WizardContext, 'academicState' | 'courses' | 'examSessions' | 'roomReservations' |
+  'studentDirectory' | 'students' | 'showToast'> & {
+  currentTeacher: { id: string } | null;
+  rooms: WizardContext['rooms'];
+  saveTeacherExamDraft: (draft: ExamDraftRecord) => boolean | Promise<boolean>;
+  createExamSession?: WizardContext['createExamSession'];
+  updateExamSession?: WizardContext['updateExamSession'];
+};
+
+export function ExamCreationWizard(props: ExamCreationWizardProps) {
+  const context = useApp();
   const now = useExamClock();
   const currentPeriod = useAcademicPeriod();
-  const {
-    academicState,
-    courses,
-    currentTeacher,
-    examSessions,
-    roomReservations,
-    studentDirectory,
-    rooms: allRooms,
-    roomState,
-    students,
-    createExamSession,
-    saveTeacherExamDraft,
-    updateExamSession,
-    showToast,
-  } = useApp();
-  const rooms = allRooms.filter((room) => roomState.rooms.some((item) => item.id === room.id));
+  return <ExamCreationWizardView {...props} now={now} currentPeriod={currentPeriod}
+    data={{ ...context, rooms: context.rooms.filter(room => context.roomState.rooms.some(item => item.id === room.id)) }} />;
+}
+
+export function ExamCreationWizardView({ editingExam, initialDraft, onClose, onSaved, now, currentPeriod, data }:
+  ExamCreationWizardProps & { now: Date; currentPeriod: ReturnType<typeof useAcademicPeriod>; data: WizardData }) {
+  const { academicState, courses, currentTeacher, examSessions, roomReservations, studentDirectory, rooms, students,
+    createExamSession, saveTeacherExamDraft, updateExamSession, showToast } = data;
+  const [savingDraft, setSavingDraft] = useState(false);
   const [pendingQuestionCount, setPendingQuestionCount] = useState<number | null>(null);
   const [step, setStep] = useState(0);
   const [policySubStep, setPolicySubStep] = useState(initialPolicySubStep);
-  const [state, setState] = useState<ExamWizardState>(() => initialDraft?.state
+  const [state, setState] = useState<ExamWizardState>(() => withQuestionPolicyDefaults(initialDraft?.state
     ? { ...structuredClone(initialDraft.state), examName: examNameSuffix(initialDraft.state.examType, initialDraft.state.examName), questionCount: initialDraft.state.questionCount ?? getExamQuestionCount() }
     : editingExam
       ? examWizardStateFromSession(editingExam)
-      : createEmptyExamWizardState());
+      : createEmptyExamWizardState()));
   const [draftId] = useState(() => initialDraft?.id || `exam_draft_${crypto.randomUUID()}`);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pendingRoster, setPendingRoster] = useState(false);
   const [customNameOpen, setCustomNameOpen] = useState(Boolean(state.examName.trim()));
   const [confirmSectionChange, setConfirmSectionChange] = useState<{ courseId: string; sectionId?: string }>();
-  const [customExtension, setCustomExtension] = useState('');
+  const [extensionScope, setExtensionScope] = useState<number | null>(null);
   const [domainInput, setDomainInput] = useState('');
   const [resourceName, setResourceName] = useState('');
   const [resourceValue, setResourceValue] = useState('');
@@ -180,7 +180,10 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
   const editingStatus = editingRecord && getEffectiveExamStatus(editingRecord, now);
 
   const updateState = <K extends keyof ExamWizardState>(key: K, value: ExamWizardState[K]) => {
-    setState((current) => ({ ...current, [key]: value }));
+    setState((current) => {
+      const next = { ...current, [key]: value };
+      return key === 'questionCount' ? withQuestionPolicyDefaults(next) : next;
+    });
     setErrors({});
   };
 
@@ -195,6 +198,20 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
       policy: { ...current.policy, common: { ...current.policy.common, [key]: value } },
     }));
   };
+
+  function updateQuestion(number: number, patch: Partial<NonNullable<ExamWizardState['questionRequirements']>[number]>) {
+    setState(current => {
+      const entries = current.questionRequirements ?? [];
+      const previous = entries.find(row => row.questionNumber === number);
+      const updated = {
+        questionNumber: number, fileCount: { mode: 'exact', count: 1 }, extensionMode: 'inherit_global',
+        ...previous, ...patch,
+      } satisfies NonNullable<ExamWizardState['questionRequirements']>[number];
+      return { ...current, questionRequirements: previous
+        ? entries.map(row => row.questionNumber === number ? updated : row)
+        : [...entries, updated] };
+    });
+  }
 
   const updateFilePolicy = (key: keyof ExamWizardState['policy']['file'], value: boolean) => {
     setState((current) => ({
@@ -317,9 +334,11 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
     setStep((current) => Math.max(current - 1, 0));
   };
 
-  const saveDraft = () => {
-    if (!currentTeacher) return;
-    if (!saveTeacherExamDraft({
+  const saveDraft = async () => {
+    if (!currentTeacher || savingDraft) return;
+    setSavingDraft(true);
+    try {
+    if (!await saveTeacherExamDraft({
         id: draftId,
         teacherId: currentTeacher.id,
         editingExamId: editingExam?.id || initialDraft?.editingExamId,
@@ -328,9 +347,11 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
     })) return;
     showToast('บันทึกร่างแล้ว', 'คุณสามารถกลับมาแก้ไขและสร้างการสอบภายหลังได้', 'success');
     onSaved('draft');
+    } finally { setSavingDraft(false); }
   };
 
   const createOrUpdateExam = async () => {
+    if (!createExamSession || !updateExamSession) return;
     const nextErrors = validate();
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors);
@@ -545,8 +566,72 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
             }} className={`${inputClass} mt-1`} />
             <ErrorText message={errors.questionCount} />
           </label>
-<p className="mt-3 text-xs font-semibold text-gray-700">ประเภทไฟล์ที่อนุญาตโดยรวม</p><div className="mt-2 flex flex-wrap gap-2">{['.zip', '.pdf', '.docx', '.xlsx', '.py', '.java', '.cpp'].map((extension) => { const selected = state.acceptedExtensions.includes(extension); return <button key={extension} type="button" onClick={() => updateState('acceptedExtensions', selected ? state.acceptedExtensions.filter((item) => item !== extension) : [...state.acceptedExtensions, extension])} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${selected ? 'border-emerald-500 bg-emerald-50 text-emerald-700' : 'border-gray-300 bg-white text-gray-600'}`}>{selected && <Check className="mr-1 inline h-3 w-3" />}{extension}</button>; })}</div><div className="mt-3 flex flex-col gap-2 sm:flex-row"><input value={customExtension} onChange={(event) => setCustomExtension(event.target.value)} placeholder="นามสกุลอื่น เช่น .rs" className={inputClass} /><button type="button" onClick={() => { const extension = normalizeFileExtension(customExtension); if (extension) updateState('acceptedExtensions', Array.from(new Set([...state.acceptedExtensions, extension]))); setCustomExtension(''); }} className="shrink-0 rounded-xl border border-gray-300 px-4 py-2 text-xs font-semibold">+ เพิ่มประเภทไฟล์</button></div><ErrorText message={errors.files} /><label className="mt-3 block text-xs font-semibold text-gray-700">ขนาดไฟล์สูงสุด (MB)<input type="number" min="1" max="500" value={state.maxSizeMb} onChange={(event) => updateState('maxSizeMb', Number(event.target.value))} className={`${inputClass} mt-1 sm:max-w-xs`} /></label><ErrorText message={errors.maxSizeMb} /><div className="mt-3 grid gap-2 sm:grid-cols-2">{filePolicyRows.map(([key, label]) => <ToggleRow key={key} label={label} checked={state.policy.file[key]} onChange={(value) => updateFilePolicy(key, value)} />)}</div>
-          <QuestionSubmissionFields state={state} onChange={(entries) => updateState('questionRequirements', entries)} />
+          <section className="mt-3 space-y-2">
+            <h4 className="text-sm font-semibold">ประเภทไฟล์ที่อนุญาตโดยรวม</h4>
+            {!(state.extensionMode === undefined && state.questionRequirements?.length) && <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={state.extensionMode === 'allow_all'} onChange={event =>
+                updateState('extensionMode', event.target.checked ? 'allow_all' : 'allow_list')} />อนุญาตทุกประเภทไฟล์
+            </label>}
+            <p className="text-xs text-slate-600">เมื่อเลือกแล้ว ระบบจะไม่จำกัดนามสกุลไฟล์โดยรวม แต่ยังสามารถกำหนดประเภทไฟล์แยกรายข้อได้</p>
+            {state.extensionMode === 'allow_all' ? <p className="text-sm font-semibold">อนุญาตทุกนามสกุลไฟล์</p> : <>
+              <p className="text-xs">ประเภทไฟล์ที่เลือก ({state.acceptedExtensions.length})</p>
+              <div className="flex max-h-14 flex-wrap gap-2 overflow-hidden">{state.acceptedExtensions.map(ext =>
+                <span key={ext} className="rounded-full bg-blue-50 px-2 py-1 font-mono text-xs">{ext}</span>)}</div>
+              <button type="button" className="rounded-xl border px-3 py-2 text-xs font-semibold" onClick={() => setExtensionScope(0)}>กำหนดประเภทไฟล์</button>
+            </>}
+          </section>
+          <ErrorText message={errors.files} />
+          <label className="mt-3 block text-xs font-semibold text-gray-700">ขนาดไฟล์สูงสุด (MB)<input type="number" min="1" max="500" value={state.maxSizeMb} onChange={event => updateState('maxSizeMb', Number(event.target.value))} className={`${inputClass} mt-1 sm:max-w-xs`} /></label>
+          <ErrorText message={errors.maxSizeMb} />
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">{filePolicyRows.map(([key, label]) => <ToggleRow key={key} label={label} checked={state.policy.file[key]} onChange={value => updateFilePolicy(key, value)} />)}</div>
+          {state.extensionMode === undefined && state.questionRequirements?.length ? <>
+            <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+              ข้อสอบนี้ใช้เงื่อนไขการส่งไฟล์รายข้อแบบเดิม ระบบจะบันทึกการแก้ไขตามรูปแบบเดิมเพื่อรักษากติกาของข้อสอบ
+            </p>
+            <QuestionSubmissionFields state={state} onChange={entries => updateState('questionRequirements', entries)} />
+          </> :
+            <section className="mt-4 space-y-2">
+              <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={state.questionPolicyEnabled === true}
+                onChange={event => {
+                  const checked = event.target.checked;
+                  setState(current => withQuestionPolicyDefaults({ ...current, extensionMode: current.extensionMode ?? 'allow_list', questionPolicyEnabled: checked }));
+                }} />กำหนดเงื่อนไขการส่งไฟล์แยกรายข้อ</label>
+              {state.questionPolicyEnabled && Array.from({ length: getExamQuestionCount(state.questionCount) }, (_, index) => {
+                const number = index + 1;
+                const row = state.questionRequirements?.find(item => item.questionNumber === number);
+                const mode = questionExtensionMode(row);
+                const effective = resolveQuestionPolicy({ questionCount: state.questionCount, fileRequirements: state }, number);
+                return <div key={number} className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-xs">
+                  <strong>ข้อที่ {number}</strong>
+                  <label>จำนวนไฟล์ <input type="number" min="1" step="1" value={row?.fileCount?.count ?? 1}
+                    className="w-20 rounded-lg border px-2 py-1" onChange={event => {
+                      const count = Number(event.target.value);
+                      updateQuestion(number, { fileCount: { mode: 'exact', count } });
+                    }} /></label>
+                  <fieldset className="flex flex-wrap gap-x-3 gap-y-1">
+                    <legend className="sr-only">{`ประเภทไฟล์ ข้อที่ ${number}`}</legend>
+                    {(['inherit_global', 'custom_allow_list'] as const).map(option => <label key={option} className="flex items-center gap-1">
+                      <input type="radio" name={`question-extension-${number}`} value={option} checked={mode === option}
+                        onChange={() => updateQuestion(number, { extensionMode: option })} />{questionExtensionModeLabels[option]}
+                    </label>)}
+                  </fieldset>
+                  <span className="min-w-0 flex-1 break-words">{mode === 'inherit_global'
+                    ? effective.allowAll ? 'อนุญาตทุกนามสกุลไฟล์' : effective.extensions.join(', ') || 'ยังไม่ได้กำหนดประเภทไฟล์โดยรวม'
+                    : row?.allowedExtensions?.join(', ') || 'ยังไม่ได้เลือกประเภทไฟล์'}</span>
+                  {mode === 'custom_allow_list' && <button type="button" className="rounded-xl border px-3 py-2 font-semibold"
+                    aria-label={`กำหนดประเภทไฟล์ ข้อที่ ${number}`} onClick={() => setExtensionScope(number)}>กำหนดประเภทไฟล์</button>}
+                </div>;
+              })}
+            </section>}
+          {extensionScope !== null && <FileExtensionSelectorDialog question={extensionScope || undefined}
+            value={extensionScope ? state.questionRequirements?.find(row => row.questionNumber === extensionScope)?.allowedExtensions ?? [] : state.acceptedExtensions}
+            allowed={extensionScope && state.extensionMode !== 'allow_all' ? state.acceptedExtensions : undefined}
+            onClose={() => setExtensionScope(null)} onSave={value => {
+              if (extensionScope) updateQuestion(extensionScope, { allowedExtensions: value });
+              else updateState('acceptedExtensions', value);
+              setExtensionScope(null);
+            }} />}
+          {state.extensionMode && state.questionPolicyEnabled && <ErrorText message={questionPolicyError({ questionCount: state.questionCount, fileRequirements: state })} />}
         </section>
         <section className="rounded-2xl border border-gray-200 bg-gray-50 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -613,7 +698,7 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
         <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
           <h3 className="font-bold text-gray-900">ข้อมูลการสอบ</h3>
           <dl className="mt-3 grid grid-cols-[110px_minmax(0,1fr)] gap-y-2 text-xs"><dt className="text-gray-500">รายวิชา</dt><dd className="break-words font-semibold">{selectedCourse?.courseCode} {selectedCourse?.courseName}</dd><dt className="text-gray-500">ตอนเรียน</dt><dd>{state.sectionNo} · {formatSemester(period.semester)} · ปีการศึกษา {period.academicYear}</dd><dt className="text-gray-500">ชื่อการสอบ</dt><dd className="break-words">{wizardExamName(state)}</dd><dt className="text-gray-500">จำนวนข้อสอบ</dt><dd>{state.questionCount} ข้อ</dd><dt className="text-gray-500">ประเภท</dt><dd>{examTypeLabels[state.examType]}</dd><dt className="text-gray-500">วันที่</dt><dd>{state.examDate}</dd><dt className="text-gray-500">เวลา</dt><dd>{state.startTime} - {state.endTime} ({durationMinutes || 0} นาที)</dd><dt className="text-gray-500">ห้อง</dt><dd>{selectedRoom?.labName} • ชั้น {selectedRoom?.floor}</dd><dt className="text-gray-500">พื้นที่สอบ</dt><dd>{editingId ? formatExamArea(layout) : "จองทั้งห้อง · " + formatExamArea(layout)}</dd><dt className="text-gray-500">ผู้เข้าสอบ</dt><dd>{eligibleStudents.length} คน · พร้อมสอบ {roomCapacity} เครื่อง</dd><dt className="text-gray-500">รูปแบบ</dt><dd className="font-semibold">{state.format === 'online' ? 'ออนไลน์' : 'ออฟไลน์'}</dd></dl>
-        {state.questionRequirements !== undefined && <div className="mt-4">
+        {state.questionPolicyEnabled !== false && state.questionRequirements !== undefined && <div className="mt-4">
           {!editingId && <p className="mt-2 text-xs text-gray-600">ปรับพื้นที่จัดสอบได้จากหน้าจัดการสอบหลังบันทึก</p>}
           <details className="my-3">
             <summary className="cursor-pointer text-xs font-semibold text-blue-700">ดูรายชื่อผู้มีสิทธิ์สอบ</summary>
@@ -624,7 +709,7 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
         </section>
         <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
           <h3 className="font-bold text-gray-900">นโยบายหลัก</h3>
-          <dl className="mt-3 grid grid-cols-[110px_minmax(0,1fr)] gap-y-2 text-xs"><dt className="text-gray-500">เครื่องลงทะเบียน</dt><dd>{state.policy.common.requireRegisteredDevice ? 'บังคับ' : 'ไม่บังคับ'}</dd><dt className="text-gray-500">ตรวจใบหน้า</dt><dd>{state.policy.common.requireFaceBeforeExam ? 'ก่อนเข้าสอบ' : 'ไม่บังคับ'}</dd><dt className="text-gray-500">Agent</dt><dd>{state.policy.common.requireAgent ? 'บังคับ' : 'ไม่บังคับ'}</dd><dt className="text-gray-500">USB Storage</dt><dd>{state.policy.common.blockUsbStorage ? 'บล็อก' : 'อนุญาต'}</dd><dt className="text-gray-500">ประเภทไฟล์</dt><dd>{state.acceptedExtensions.join(', ')}</dd><dt className="text-gray-500">การส่งขั้นสุดท้าย</dt><dd>{state.policy.file.lockAfterFinalSubmit ? 'ไม่อนุญาตแก้ไขหลังส่ง' : 'อนุญาตตามขั้นตอน'}</dd></dl>
+          <dl className="mt-3 grid grid-cols-[110px_minmax(0,1fr)] gap-y-2 text-xs"><dt className="text-gray-500">เครื่องลงทะเบียน</dt><dd>{state.policy.common.requireRegisteredDevice ? 'บังคับ' : 'ไม่บังคับ'}</dd><dt className="text-gray-500">ตรวจใบหน้า</dt><dd>{state.policy.common.requireFaceBeforeExam ? 'ก่อนเข้าสอบ' : 'ไม่บังคับ'}</dd><dt className="text-gray-500">Agent</dt><dd>{state.policy.common.requireAgent ? 'บังคับ' : 'ไม่บังคับ'}</dd><dt className="text-gray-500">USB Storage</dt><dd>{state.policy.common.blockUsbStorage ? 'บล็อก' : 'อนุญาต'}</dd><dt className="text-gray-500">ประเภทไฟล์</dt><dd>{state.extensionMode === 'allow_all' ? 'อนุญาตทุกนามสกุลไฟล์' : state.acceptedExtensions.join(', ')}</dd><dt className="text-gray-500">ขนาดไฟล์สูงสุด</dt><dd>{state.maxSizeMb} MB</dd><dt className="text-gray-500">การส่งขั้นสุดท้าย</dt><dd>{state.policy.file.lockAfterFinalSubmit ? 'ไม่อนุญาตแก้ไขหลังส่ง' : 'อนุญาตตามขั้นตอน'}</dd></dl>
           {state.format === 'online' ? <div className="mt-4 rounded-xl bg-blue-50 p-3 text-xs text-blue-900"><strong>นโยบายออนไลน์: {state.policy.online.resourceMode === 'allowlist' ? 'Allowlist — อนุญาตเฉพาะรายการที่กำหนด' : 'Blocklist — บล็อกรายการที่กำหนด'}</strong></div> : <div className="mt-4 rounded-xl bg-purple-50 p-3 text-xs text-purple-900"><strong>นโยบายออฟไลน์</strong><p className="mt-1">Internet: {state.policy.offline.blockInternet ? 'ปิด' : 'เปิด'} • Local Exam Server: {state.policy.offline.localServerOnly ? state.policy.offline.localServerHost || 'ไม่ได้กำหนด' : 'ไม่บังคับ'} • แยกเครื่องนักศึกษา: {state.policy.offline.isolateClients ? 'เปิด' : 'ปิด'}</p></div>}
         </section>
       </div>
@@ -664,7 +749,7 @@ export const ExamCreationWizard: React.FC<ExamCreationWizardProps> = ({
       </div>
       <nav aria-label="ขั้นตอนสร้างการสอบ" className="rounded-2xl border border-gray-200 bg-white p-3 shadow-xs"><ol className="grid grid-cols-6 gap-1">{steps.map((label, index) => <li key={label} className="min-w-0 text-center"><button type="button" onClick={() => { if (index < step) { setPendingRoster(false); setStep(index); } }} className="w-full" aria-current={index === step ? 'step' : undefined}><span className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold ${index < step ? 'border-emerald-500 bg-emerald-500 text-white' : index === step ? 'border-blue-600 bg-blue-600 text-white ring-4 ring-blue-100' : 'border-gray-300 bg-white text-gray-400'}`}>{index < step ? <Check className="h-4 w-4" /> : index + 1}</span><span className={`mt-1 hidden truncate text-[10px] font-semibold md:block ${index === step ? 'text-blue-700' : 'text-gray-500'}`}>{label}</span></button></li>)}</ol><p className="mt-2 text-center text-xs font-semibold text-blue-700 md:hidden">{steps[step]}</p></nav>
       <main className="rounded-2xl border border-gray-200 bg-white p-4 shadow-xs sm:p-6">{renderStep()}</main>
-      <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white/95 p-3 shadow-lg backdrop-blur"><button type="button" disabled={step === 1 && pendingRoster} onClick={saveDraft} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"><Save className="h-4 w-4" />บันทึกร่าง</button><div className="ml-auto flex gap-2">{step > 0 && <button type="button" onClick={moveBack} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-gray-300 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><ArrowLeft className="h-4 w-4" />ย้อนกลับ</button>}{step < steps.length - 1 ? <button type="button" onClick={moveNext} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700">{step === 4 && isFinalPolicySubStep(policySubStep) ? 'ไปตรวจสอบและบันทึก' : 'ถัดไป'}<ArrowRight className="h-4 w-4" /></button> : <button type="button" disabled={Boolean(editingStatus && editingStatus !== 'upcoming')} onClick={createOrUpdateExam} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><CheckCircle2 className="h-4 w-4" />{editingExam || initialDraft?.editingExamId ? 'บันทึกการแก้ไข' : 'สร้างการสอบ'}</button>}</div></footer>
+      <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white/95 p-3 shadow-lg backdrop-blur"><button type="button" disabled={savingDraft || step === 1 && pendingRoster} onClick={saveDraft} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"><Save className="h-4 w-4" />บันทึกร่าง</button><div className="ml-auto flex gap-2">{step > 0 && <button type="button" onClick={moveBack} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-gray-300 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"><ArrowLeft className="h-4 w-4" />ย้อนกลับ</button>}{step < steps.length - 1 ? <button type="button" onClick={moveNext} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700">{step === 4 && isFinalPolicySubStep(policySubStep) ? 'ไปตรวจสอบและบันทึก' : 'ถัดไป'}<ArrowRight className="h-4 w-4" /></button> : <button type="button" disabled={!createExamSession || Boolean(editingStatus && editingStatus !== 'upcoming')} onClick={createOrUpdateExam} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"><CheckCircle2 className="h-4 w-4" />{editingExam || initialDraft?.editingExamId ? 'บันทึกการแก้ไข' : createExamSession ? 'สร้างการสอบ' : 'ยังไม่เปิดเผยแพร่การสอบ'}</button>}</div></footer>
     </div>
   );
 };

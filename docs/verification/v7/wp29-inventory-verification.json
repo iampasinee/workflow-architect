@@ -1,0 +1,43 @@
+{
+  "scope": "WP29 disposable Room and Device candidate as verified on 2026-12-13 Asia/Bangkok",
+  "revision": "0010_wp29_inventory",
+  "environment": "wp23-test",
+  "candidate_image": "sha256:b84727334d2ce3da590333e371a79611b78d6703dafbbe2b3c2d20f41770dfbd",
+  "candidate_image_source_files_verified": 46,
+  "candidate_image_lock_sha256": "2d250514e823aad10950624bb9c2807d50ec7ece3ab4103cd97435ef26f31113",
+  "fingerprints": {
+    "backend_source": "07d4951de3d5d5b13aa2e5b59b67970d29d9db989a04bdb27e4f88f0d9a6dbcf",
+    "backend_tests": "018488d640f7e2b5447d79fc89497f32b88b59595b7fefe954b1dbf2e0bf1790",
+    "frontend_source": "2a8cbeba569e7a3b994ec377ae739040e159203efac8a92ad336d64a2c5cfbda",
+    "real_e2e_with_visual_capture": "90ff8d41f0029499694f5c9de0b15baeab6980398eeaacfeaa7d4e00dc06bfef"
+  },
+  "backend_full_sequential": [
+    { "passed": 91, "failed": 0, "skipped": 0, "warnings": 2, "duration_seconds": 130.24 },
+    { "passed": 91, "failed": 0, "skipped": 0, "warnings": 2, "duration_seconds": 132.69 }
+  ],
+  "postgresql_inventory_targeted": {
+    "passed": 2,
+    "approved_physical_rooms": 7,
+    "room_seat_device_records_initially": [0, 0, 0],
+    "reference_protection_with_attached_computer": true,
+    "teacher_inventory_access_redacted": true
+  },
+  "real_chromium": {
+    "spec": "wp29-inventory.spec.ts",
+    "passed": 1,
+    "widths_px": [390, 1440, 1920],
+    "ready_capacity_after_registration": 1,
+    "ready_capacity_after_maintenance": 0,
+    "prototype_storage_entries": 0
+  },
+  "prototype_chromium_targeted": { "passed": 20, "failed": 0, "workers": 2 },
+  "frontend_domain": { "passed": 279 },
+  "lint": "PASS",
+  "strict_persistence": "PASS",
+  "prototype_build": "PASS",
+  "real_build": "PASS",
+  "owner_survey_loaded": false,
+  "agent_hardware_verification": "NOT_RUN",
+  "protected_live_exam_reservation": "NOT_RUN",
+  "application_rollout": "WP26_ONLY"
+}

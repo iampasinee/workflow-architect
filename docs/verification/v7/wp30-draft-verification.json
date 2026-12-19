@@ -1,0 +1,29 @@
+{
+    "scope":  "WP30 private draft API checkpoint verified on 2026-12-13 Asia/Bangkok",
+    "revision":  "0011_wp30_exam_drafts",
+    "environment":  "wp23-test",
+    "fingerprints":  {
+                         "backend_source":  "502b99c7377ac288070958ef81e5f31d80bb9385717eac7c6fee3917f97e63da",
+                         "backend_tests":  "942d34664106b55d587f4ac7448746d66998d3d036fab7e63a3d3c72cf304a89",
+                         "frontend_source":  "2a8cbeba569e7a3b994ec377ae739040e159203efac8a92ad336d64a2c5cfbda",
+                         "real_e2e":  "90ff8d41f0029499694f5c9de0b15baeab6980398eeaacfeaa7d4e00dc06bfef"
+                     },
+    "postgresql_targeted":  {
+                                "passed":  1,
+                                "failed":  0
+                            },
+    "backend_full":  {
+                         "passed":  92,
+                         "failed":  0,
+                         "skipped":  0,
+                         "warnings":  2,
+                         "duration_seconds":  153.91
+                     },
+    "owner_scope":  "PASS",
+    "canonical_section_and_roster_validation":  "PASS",
+    "stale_write_and_replay":  "PASS",
+    "draft_audit":  "PASS",
+    "exam_or_reservation_created":  false,
+    "frontend_wizard":  "NOT_INTEGRATED",
+    "application_rollout":  "WP26_ONLY"
+}

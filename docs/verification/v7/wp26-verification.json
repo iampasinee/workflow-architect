@@ -1,0 +1,71 @@
+{
+  "backend_source": {
+    "file_count": 51,
+    "sha256": "783783f621485657f2a6e7debdab29f3c9657cff7ad8ef00efe79e8287903af3"
+  },
+  "backend_tests": {
+    "file_count": 13,
+    "sha256": "e8bd093484ba44198c1ab0122402d54c5539c1cd0064f457fc3ae88a6d86ee5a"
+  },
+  "frontend_source": {
+    "file_count": 162,
+    "sha256": "7863a69c29d6d369af0ea4a42f6b1be713fd4008729fe4960ac40eddd40c6285"
+  },
+  "real_browser_tests": {
+    "file_count": 4,
+    "sha256": "037298fdb0fee6d5ca9d9bbdca0cedb33695e03e95f18c29543e5c85649ac59c"
+  },
+  "full_postgresql_regression_sequential": [
+    {
+      "passed": 78,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 2,
+      "seconds": 79.42
+    },
+    {
+      "passed": 78,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 2,
+      "seconds": 79.86
+    }
+  ],
+  "targeted_lifecycle": {
+    "passed": 10,
+    "failed": 0
+  },
+  "real_chromium": {
+    "WP24_regression": 1,
+    "WP25_regression_on_WP26": 1,
+    "WP26": 1
+  },
+  "wp26_import_inserts": {
+    "csv": 1,
+    "xlsx": 4,
+    "text_table_pdf": 1,
+    "repeat_pdf": 0
+  },
+  "domain_regression": {
+    "passed": 279,
+    "failed": 0
+  },
+  "prototype_chromium": {
+    "passed": 113,
+    "failed": 0,
+    "workers": 2,
+    "reported_minutes": 7.1
+  },
+  "restart_validation": {
+    "revision": "0006_wp26_lifecycle",
+    "tables_excluding_alembic": 20,
+    "linked_roles": [
+      "student",
+      "teacher"
+    ],
+    "relationship_fingerprint": "c02e73fa482e773df1e16c4673b07bfa09481da21e1836f5dd03dc19ec74b4a9",
+    "audit_verified": true,
+    "audit_records": 33
+  },
+  "image": "sha256:178f2dd36da47174b9abc2a1dc80ddc404f0d2bfb0704bf829fa25b5bf89544f"
+}

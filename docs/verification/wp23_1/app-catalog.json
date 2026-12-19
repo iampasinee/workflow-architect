@@ -1,0 +1,1209 @@
+{
+  "schema_and_trigger_catalog_matches_wp23": true,
+  "seed_events_prefix_matches_wp23": true,
+  "snapshot": {
+    "counts": {
+      "account": 0,
+      "admin_profile": 0,
+      "audit_event": 2,
+      "bootstrap_installation": 0,
+      "department": 1,
+      "faculty": 1,
+      "floor": 1,
+      "major": 5,
+      "password_credential": 0,
+      "physical_room": 7
+    },
+    "events": [
+      {
+        "chain_seq": 1,
+        "command": "seed_academic",
+        "evidence": {
+          "inserted": 7
+        }
+      },
+      {
+        "chain_seq": 2,
+        "command": "seed_physical_rooms",
+        "evidence": {
+          "inserted": 8
+        }
+      }
+    ],
+    "fixture_schema_present": false,
+    "floors": [
+      4
+    ],
+    "identity": [
+      "securelab_v6_clean_24bc91e7",
+      "securelab_migrator"
+    ],
+    "majors": [
+      "INE",
+      "INET",
+      "IT",
+      "ITI",
+      "ITT"
+    ],
+    "revision": "0002_wp23",
+    "rooms": [
+      "B4-01A",
+      "B4-01B",
+      "B4-08",
+      "B4-09",
+      "B4-11",
+      "B4-13",
+      "B4-16"
+    ],
+    "schema": {
+      "account": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_account_email",
+            "sqltext": "email_normalized = lower(btrim(email_normalized)) AND (role = 'student'::text AND email_normalized ~ '^s[0-9]{10,15}@email[.]kmutnb[.]ac[.]th$'::text OR (role = ANY (ARRAY['teacher'::text, 'admin'::text])) AND email_normalized ~ '^[^@[:space:]]+@itm[.]kmutnb[.]ac[.]th$'::text)"
+          },
+          {
+            "comment": null,
+            "name": "ck_account_role",
+            "sqltext": "role = ANY (ARRAY['student'::text, 'teacher'::text, 'admin'::text])"
+          },
+          {
+            "comment": null,
+            "name": "ck_account_status",
+            "sqltext": "status = ANY (ARRAY['provisioned'::text, 'active'::text, 'suspended'::text, 'archived'::text])"
+          },
+          {
+            "comment": null,
+            "name": "ck_account_version",
+            "sqltext": "version > 0"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "role",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "email_normalized",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "status",
+            "nullable": false
+          },
+          {
+            "default": "'1'::bigint",
+            "name": "version",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "column_names": [
+              "email_normalized"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_account_email_normalized",
+            "include_columns": [],
+            "name": "uq_account_email_normalized",
+            "unique": true
+          },
+          {
+            "column_names": [
+              "id",
+              "role"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_account_id_role",
+            "include_columns": [],
+            "name": "uq_account_id_role",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_account"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "email_normalized"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_account_email_normalized"
+          },
+          {
+            "column_names": [
+              "id",
+              "role"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_account_id_role"
+          }
+        ]
+      },
+      "admin_profile": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_admin_profile_identity",
+            "sqltext": "btrim(full_name) <> ''::text AND btrim(admin_code) = admin_code AND admin_code <> ''::text"
+          },
+          {
+            "comment": null,
+            "name": "ck_admin_profile_role",
+            "sqltext": "account_role = 'admin'::text"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "account_id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "account_role",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "admin_code",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "full_name",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "provisioned_at",
+            "nullable": false
+          },
+          {
+            "default": "false",
+            "name": "can_provision",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [
+          {
+            "comment": null,
+            "constrained_columns": [
+              "account_id",
+              "account_role"
+            ],
+            "name": "fk_admin_profile_account_id_account_role_account",
+            "options": {
+              "ondelete": "RESTRICT"
+            },
+            "referred_columns": [
+              "id",
+              "role"
+            ],
+            "referred_schema": "securelab",
+            "referred_table": "account"
+          }
+        ],
+        "indexes": [
+          {
+            "column_names": [
+              "account_id"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_admin_profile_account_id",
+            "include_columns": [],
+            "name": "uq_admin_profile_account_id",
+            "unique": true
+          },
+          {
+            "column_names": [
+              "admin_code"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_admin_profile_admin_code",
+            "include_columns": [],
+            "name": "uq_admin_profile_admin_code",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_admin_profile"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "account_id"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_admin_profile_account_id"
+          },
+          {
+            "column_names": [
+              "admin_code"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_admin_profile_admin_code"
+          }
+        ]
+      },
+      "audit_event": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_audit_event_chain",
+            "sqltext": "chain_seq > 0 AND canonical_version = 1 AND octet_length(previous_digest) = 32 AND octet_length(event_digest) = 32"
+          },
+          {
+            "comment": null,
+            "name": "ck_audit_event_evidence",
+            "sqltext": "jsonb_typeof(evidence) = 'object'::text"
+          },
+          {
+            "comment": null,
+            "name": "ck_audit_event_result",
+            "sqltext": "result = ANY (ARRAY['success'::text, 'denied'::text, 'failure'::text])"
+          },
+          {
+            "comment": null,
+            "name": "ck_audit_event_wp23_admission_context",
+            "sqltext": "admission_id IS NULL"
+          },
+          {
+            "comment": null,
+            "name": "ck_audit_event_wp23_attempt_context",
+            "sqltext": "attempt_id IS NULL"
+          },
+          {
+            "comment": null,
+            "name": "ck_audit_event_wp23_exam_context",
+            "sqltext": "exam_id IS NULL"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "actor_account_id",
+            "nullable": true
+          },
+          {
+            "default": null,
+            "name": "actor_role",
+            "nullable": true
+          },
+          {
+            "default": null,
+            "name": "principal_ref",
+            "nullable": true
+          },
+          {
+            "default": null,
+            "name": "occurred_at",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "target_kind",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "target_ref",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "command",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "result",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "reason_code",
+            "nullable": true
+          },
+          {
+            "default": null,
+            "name": "evidence",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "provenance",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "correlation_id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "exam_id",
+            "nullable": true
+          },
+          {
+            "default": null,
+            "name": "attempt_id",
+            "nullable": true
+          },
+          {
+            "default": null,
+            "name": "admission_id",
+            "nullable": true
+          },
+          {
+            "default": null,
+            "name": "chain_seq",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "previous_digest",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "event_digest",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "canonical_version",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [
+          {
+            "comment": null,
+            "constrained_columns": [
+              "actor_account_id"
+            ],
+            "name": "fk_audit_event_actor_account_id_account",
+            "options": {
+              "ondelete": "RESTRICT"
+            },
+            "referred_columns": [
+              "id"
+            ],
+            "referred_schema": "securelab",
+            "referred_table": "account"
+          }
+        ],
+        "indexes": [
+          {
+            "column_names": [
+              "actor_account_id"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "include_columns": [],
+            "name": "ix_audit_event_actor_account_id",
+            "unique": false
+          },
+          {
+            "column_names": [
+              "correlation_id"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "include_columns": [],
+            "name": "ix_audit_event_correlation_id",
+            "unique": false
+          },
+          {
+            "column_names": [
+              "exam_id",
+              "occurred_at",
+              "id"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "include_columns": [],
+            "name": "ix_audit_event_exam_occurred_id",
+            "unique": false
+          },
+          {
+            "column_names": [
+              "chain_seq"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_audit_event_chain_seq",
+            "include_columns": [],
+            "name": "uq_audit_event_chain_seq",
+            "unique": true
+          },
+          {
+            "column_names": [
+              "event_digest"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_audit_event_event_digest",
+            "include_columns": [],
+            "name": "uq_audit_event_event_digest",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_audit_event"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "chain_seq"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_audit_event_chain_seq"
+          },
+          {
+            "column_names": [
+              "event_digest"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_audit_event_event_digest"
+          }
+        ]
+      },
+      "bootstrap_installation": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_bootstrap_installation_singleton",
+            "sqltext": "singleton = 1"
+          }
+        ],
+        "columns": [
+          {
+            "default": "nextval('securelab.bootstrap_installation_singleton_seq'::regclass)",
+            "name": "singleton",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "admin_account_id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "created_at",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [
+          {
+            "comment": null,
+            "constrained_columns": [
+              "admin_account_id"
+            ],
+            "name": "fk_bootstrap_installation_admin_account_id_account",
+            "options": {
+              "ondelete": "RESTRICT"
+            },
+            "referred_columns": [
+              "id"
+            ],
+            "referred_schema": "securelab",
+            "referred_table": "account"
+          }
+        ],
+        "indexes": [
+          {
+            "column_names": [
+              "admin_account_id"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_bootstrap_installation_admin_account_id",
+            "include_columns": [],
+            "name": "uq_bootstrap_installation_admin_account_id",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "singleton"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_bootstrap_installation"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "admin_account_id"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_bootstrap_installation_admin_account_id"
+          }
+        ]
+      },
+      "department": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_department_lifecycle",
+            "sqltext": "(status = ANY (ARRAY['active'::text, 'inactive'::text])) AND version > 0"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "faculty_id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "code",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "name",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "status",
+            "nullable": false
+          },
+          {
+            "default": "'1'::bigint",
+            "name": "version",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [
+          {
+            "comment": null,
+            "constrained_columns": [
+              "faculty_id"
+            ],
+            "name": "fk_department_faculty_id_faculty",
+            "options": {
+              "ondelete": "RESTRICT"
+            },
+            "referred_columns": [
+              "id"
+            ],
+            "referred_schema": "securelab",
+            "referred_table": "faculty"
+          }
+        ],
+        "indexes": [
+          {
+            "column_names": [
+              "faculty_id",
+              "code"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_department_faculty_id_code",
+            "include_columns": [],
+            "name": "uq_department_faculty_id_code",
+            "unique": true
+          },
+          {
+            "column_names": [
+              "id",
+              "faculty_id"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_department_id_faculty_id",
+            "include_columns": [],
+            "name": "uq_department_id_faculty_id",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_department"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "faculty_id",
+              "code"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_department_faculty_id_code"
+          },
+          {
+            "column_names": [
+              "id",
+              "faculty_id"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_department_id_faculty_id"
+          }
+        ]
+      },
+      "faculty": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_faculty_lifecycle",
+            "sqltext": "(status = ANY (ARRAY['active'::text, 'inactive'::text])) AND version > 0"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "code",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "name",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "status",
+            "nullable": false
+          },
+          {
+            "default": "'1'::bigint",
+            "name": "version",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "column_names": [
+              "code"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_faculty_code",
+            "include_columns": [],
+            "name": "uq_faculty_code",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_faculty"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "code"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_faculty_code"
+          }
+        ]
+      },
+      "floor": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_floor_floor",
+            "sqltext": "floor_number > 0 AND (status = ANY (ARRAY['active'::text, 'inactive'::text]))"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "floor_number",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "status",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [],
+        "indexes": [
+          {
+            "column_names": [
+              "floor_number"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_floor_floor_number",
+            "include_columns": [],
+            "name": "uq_floor_floor_number",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_floor"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "floor_number"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_floor_floor_number"
+          }
+        ]
+      },
+      "major": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_major_lifecycle",
+            "sqltext": "(status = ANY (ARRAY['active'::text, 'inactive'::text])) AND version > 0"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "department_id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "code",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "name",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "status",
+            "nullable": false
+          },
+          {
+            "default": "'1'::bigint",
+            "name": "version",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [
+          {
+            "comment": null,
+            "constrained_columns": [
+              "department_id"
+            ],
+            "name": "fk_major_department_id_department",
+            "options": {
+              "ondelete": "RESTRICT"
+            },
+            "referred_columns": [
+              "id"
+            ],
+            "referred_schema": "securelab",
+            "referred_table": "department"
+          }
+        ],
+        "indexes": [
+          {
+            "column_names": [
+              "department_id",
+              "code"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_major_department_id_code",
+            "include_columns": [],
+            "name": "uq_major_department_id_code",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_major"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "department_id",
+              "code"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_major_department_id_code"
+          }
+        ]
+      },
+      "password_credential": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_password_credential_argon2id",
+            "sqltext": "\"left\"(password_hash, 10) = '$argon2id$'::text"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "account_id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "password_hash",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "changed_at",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [
+          {
+            "comment": null,
+            "constrained_columns": [
+              "account_id"
+            ],
+            "name": "fk_password_credential_account_id_account",
+            "options": {
+              "ondelete": "RESTRICT"
+            },
+            "referred_columns": [
+              "id"
+            ],
+            "referred_schema": "securelab",
+            "referred_table": "account"
+          }
+        ],
+        "indexes": [],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "account_id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_password_credential"
+        },
+        "unique": []
+      },
+      "physical_room": {
+        "checks": [
+          {
+            "comment": null,
+            "name": "ck_physical_room_status",
+            "sqltext": "status = ANY (ARRAY['active'::text, 'inactive'::text])"
+          }
+        ],
+        "columns": [
+          {
+            "default": null,
+            "name": "id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "floor_id",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "room_code",
+            "nullable": false
+          },
+          {
+            "default": null,
+            "name": "status",
+            "nullable": false
+          }
+        ],
+        "foreign_keys": [
+          {
+            "comment": null,
+            "constrained_columns": [
+              "floor_id"
+            ],
+            "name": "fk_physical_room_floor_id_floor",
+            "options": {
+              "ondelete": "RESTRICT"
+            },
+            "referred_columns": [
+              "id"
+            ],
+            "referred_schema": "securelab",
+            "referred_table": "floor"
+          }
+        ],
+        "indexes": [
+          {
+            "column_names": [
+              "floor_id",
+              "room_code"
+            ],
+            "dialect_options": {
+              "postgresql_include": []
+            },
+            "duplicates_constraint": "uq_physical_room_floor_id_room_code",
+            "include_columns": [],
+            "name": "uq_physical_room_floor_id_room_code",
+            "unique": true
+          }
+        ],
+        "pk": {
+          "comment": null,
+          "constrained_columns": [
+            "id"
+          ],
+          "dialect_options": {
+            "postgresql_include": []
+          },
+          "name": "pk_physical_room"
+        },
+        "unique": [
+          {
+            "column_names": [
+              "floor_id",
+              "room_code"
+            ],
+            "comment": null,
+            "dialect_options": {
+              "postgresql_include": [],
+              "postgresql_nulls_not_distinct": false
+            },
+            "name": "uq_physical_room_floor_id_room_code"
+          }
+        ]
+      }
+    },
+    "triggers": [
+      [
+        "account",
+        "account_role_immutable",
+        "CREATE TRIGGER account_role_immutable BEFORE UPDATE OF role ON securelab.account FOR EACH ROW EXECUTE FUNCTION securelab.wp23_account_role()"
+      ],
+      [
+        "account",
+        "wp23_identity_lock",
+        "CREATE TRIGGER wp23_identity_lock BEFORE INSERT OR DELETE OR UPDATE ON securelab.account FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_lock_identity()"
+      ],
+      [
+        "account",
+        "wp23_identity_no_truncate",
+        "CREATE TRIGGER wp23_identity_no_truncate BEFORE TRUNCATE ON securelab.account FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_immutable()"
+      ],
+      [
+        "account",
+        "wp23_provisioning_admin",
+        "CREATE CONSTRAINT TRIGGER wp23_provisioning_admin AFTER INSERT OR DELETE OR UPDATE ON securelab.account DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION securelab.wp23_provisioning_admin()"
+      ],
+      [
+        "admin_profile",
+        "wp23_identity_lock",
+        "CREATE TRIGGER wp23_identity_lock BEFORE INSERT OR DELETE OR UPDATE ON securelab.admin_profile FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_lock_identity()"
+      ],
+      [
+        "admin_profile",
+        "wp23_identity_no_truncate",
+        "CREATE TRIGGER wp23_identity_no_truncate BEFORE TRUNCATE ON securelab.admin_profile FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_immutable()"
+      ],
+      [
+        "admin_profile",
+        "wp23_provisioning_admin",
+        "CREATE CONSTRAINT TRIGGER wp23_provisioning_admin AFTER INSERT OR DELETE OR UPDATE ON securelab.admin_profile DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION securelab.wp23_provisioning_admin()"
+      ],
+      [
+        "audit_event",
+        "audit_event_append_only",
+        "CREATE TRIGGER audit_event_append_only BEFORE DELETE OR UPDATE OR TRUNCATE ON securelab.audit_event FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_immutable()"
+      ],
+      [
+        "bootstrap_installation",
+        "bootstrap_marker_immutable",
+        "CREATE TRIGGER bootstrap_marker_immutable BEFORE DELETE OR UPDATE OR TRUNCATE ON securelab.bootstrap_installation FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_immutable()"
+      ],
+      [
+        "bootstrap_installation",
+        "wp23_identity_lock",
+        "CREATE TRIGGER wp23_identity_lock BEFORE INSERT OR DELETE OR UPDATE ON securelab.bootstrap_installation FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_lock_identity()"
+      ],
+      [
+        "bootstrap_installation",
+        "wp23_provisioning_admin",
+        "CREATE CONSTRAINT TRIGGER wp23_provisioning_admin AFTER INSERT OR DELETE OR UPDATE ON securelab.bootstrap_installation DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION securelab.wp23_provisioning_admin()"
+      ],
+      [
+        "password_credential",
+        "wp23_identity_lock",
+        "CREATE TRIGGER wp23_identity_lock BEFORE INSERT OR DELETE OR UPDATE ON securelab.password_credential FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_lock_identity()"
+      ],
+      [
+        "password_credential",
+        "wp23_identity_no_truncate",
+        "CREATE TRIGGER wp23_identity_no_truncate BEFORE TRUNCATE ON securelab.password_credential FOR EACH STATEMENT EXECUTE FUNCTION securelab.wp23_immutable()"
+      ],
+      [
+        "password_credential",
+        "wp23_provisioning_admin",
+        "CREATE CONSTRAINT TRIGGER wp23_provisioning_admin AFTER INSERT OR DELETE OR UPDATE ON securelab.password_credential DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION securelab.wp23_provisioning_admin()"
+      ]
+    ]
+  }
+}

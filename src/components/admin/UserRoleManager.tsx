@@ -10,6 +10,7 @@ import {
   Edit2,
   Eye,
   GraduationCap,
+  KeyRound,
   Plus,
   Search,
   Shield,
@@ -24,16 +25,16 @@ import { AccountStatus, Teacher, UserRole } from '../../types';
 import { AcademicState } from '../../types/academic';
 import { validateTeacherAffiliation } from '../../services/academicState';
 import { UserManagementView } from '../../utils/adminRoutes';
-import { AccountStatusBadge, Badge } from '../common/Badge';
+import { AccountStatusBadgeView, Badge } from '../common/Badge';
 import { Modal } from '../common/Modal';
 import { StudentEditorForm, StudentManagement } from './StudentManagement';
-import { AcademicCascade } from './AcademicCascade';
+import { AcademicCascadeView } from './AcademicCascade';
 
 interface UserRoleManagerProps {
   view: UserManagementView;
 }
 
-interface UnifiedUser {
+export interface UnifiedUser {
   id: string;
   code: string;
   name: string;
@@ -49,12 +50,16 @@ interface UnifiedUser {
   isFirstTime?: boolean;
   icitProfileStatus?: 'confirmed' | 'pending';
   assignedCourses: string[];
+  version?: number;
+  accountId?: string | null;
+  lifecycleStatus?: 'provisioned' | 'active' | 'suspended' | 'archived' | null;
+  bootstrap?: boolean;
 }
 
 type SortKey = 'code' | 'name' | 'email' | 'role' | 'faculty' | 'department' | 'year' | 'status';
 type SortDirection = 'asc' | 'desc';
 
-interface UserFormState {
+export interface UserFormState {
   code: string;
   name: string;
   email: string;
@@ -79,12 +84,35 @@ const createEmptyForm = (): UserFormState => ({
 });
 
 const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
+  return <GeneralUserRoleView view={view} local={useApp()} />;
+};
+
+export interface RealUserManagement {
+  records: UnifiedUser[];
+  academicState: AcademicState;
+  currentAdminCode: string;
+  canProvision: boolean;
+  save: (role: 'teacher' | 'admin', draft: UserFormState, user?: UnifiedUser) => Promise<void>;
+  detail: (user: UnifiedUser) => Promise<UnifiedUser>;
+  remove: (user: UnifiedUser) => Promise<void>;
+  changeStatus: (user: UnifiedUser, status: AccountStatus, reason: string) => Promise<void>;
+  account: (user: UnifiedUser) => void;
+  studentEditor: (close: () => void, done: () => void) => React.ReactNode;
+}
+
+const emptyAcademicDirectory: AcademicState = {
+  faculties: [], departments: [], majors: [], classGroups: [], classGroupSequenceCounters: {},
+};
+
+export function GeneralUserRoleView({ view, local, real }: UserRoleManagerProps & {
+  local?: ReturnType<typeof useApp>;
+  real?: RealUserManagement;
+}) {
   const {
-    students,
-    teachers,
-    admins,
-    courses,
-    academicState,
+    students = [],
+    teachers = [],
+    admins = [],
+    courses = [],
     currentAdmin,
     addTeacher,
     addAdmin,
@@ -95,8 +123,9 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
     deleteStudent,
     deleteTeacher,
     deleteAdmin,
-    language,
-  } = useApp();
+    language = 'th',
+  } = local ?? {};
+  const academicState = real?.academicState ?? local?.academicState ?? emptyAcademicDirectory;
   const isThai = language === 'th';
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -117,8 +146,26 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
   const [createOpen, setCreateOpen] = useState(false);
   const [createRole, setCreateRole] = useState<UserRole | null>(null);
   const [createForm, setCreateForm] = useState<UserFormState>(createEmptyForm);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [facultyFilter, setFacultyFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
 
-  const allUsers = useMemo<UnifiedUser[]>(() => [
+  async function mutate(action: () => Promise<void>, done: () => void) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      done();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'บันทึกไม่สำเร็จ');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const allUsers = useMemo<UnifiedUser[]>(() => real?.records ?? [
     ...students.map((student) => ({
       id: student.id,
       code: student.studentCode,
@@ -165,7 +212,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
       status: admin.accountStatus,
       assignedCourses: [],
     })),
-  ], [students, teachers, admins, courses, academicState]);
+  ], [real, students, teachers, admins, courses, academicState]);
 
   const viewRole: UserRole | null = view === 'students'
     ? 'student'
@@ -179,6 +226,8 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
     return allUsers
       .filter((user) => !viewRole || user.role === viewRole)
+      .filter((user) => !facultyFilter || user.facultyId === facultyFilter)
+      .filter((user) => !departmentFilter || user.departmentId === departmentFilter)
       .filter((user) => view !== 'overview' || roleFilter === 'all' || user.role === roleFilter)
       .filter((user) => statusFilter === 'all' || user.status === statusFilter)
       .filter((user) => view !== 'students' || faceFilter === 'all' || (
@@ -195,7 +244,8 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
           : String(leftValue).localeCompare(String(rightValue), undefined, { sensitivity: 'base' });
         return sortDirection === 'asc' ? comparison : -comparison;
       });
-  }, [allUsers, viewRole, view, roleFilter, statusFilter, faceFilter, icitFilter, searchTerm, sortKey, sortDirection]);
+  }, [allUsers, viewRole, view, roleFilter, statusFilter, faceFilter, icitFilter, searchTerm,
+    sortKey, sortDirection, facultyFilter, departmentFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
   const pagedUsers = filteredUsers.slice((page - 1) * pageSize, page * pageSize);
@@ -210,7 +260,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
 
   useEffect(() => {
     setPage(1);
-  }, [searchTerm, roleFilter, statusFilter, faceFilter, icitFilter, sortKey, sortDirection]);
+  }, [searchTerm, roleFilter, statusFilter, faceFilter, icitFilter, sortKey, sortDirection, facultyFilter, departmentFilter]);
 
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
@@ -254,9 +304,12 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
     </button>
   );
 
-  const isCurrentAdmin = (user: UnifiedUser) => user.role === 'admin' && user.id === currentAdmin?.id;
+  const isCurrentAdmin = (user: UnifiedUser) => user.role === 'admin'
+    && (user.id === currentAdmin?.id || user.code === real?.currentAdminCode);
+  const protectedAccount = (user: UnifiedUser) => isCurrentAdmin(user) || Boolean(user.bootstrap);
 
   const openEditModal = (user: UnifiedUser) => {
+    setError('');
     setEditUser(user);
     setEditForm({
       code: user.code,
@@ -273,8 +326,13 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
   const saveEdit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!editUser) return;
+    if (real && editUser.role !== 'student') {
+      const role = editUser.role;
+      void mutate(() => real.save(role, editForm, editUser), () => setEditUser(null));
+      return;
+    }
     if (editUser.role === 'student') {
-      const accepted = updateStudent(editUser.id, {
+      const accepted = updateStudent?.(editUser.id, {
         studentCode: editForm.code.trim(),
         fullName: editForm.name.trim(),
         email: editForm.email.trim(),
@@ -283,7 +341,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
       });
       if (!accepted) return;
     } else if (editUser.role === 'teacher') {
-      const accepted = updateTeacher(editUser.id, {
+      const accepted = updateTeacher?.(editUser.id, {
         teacherCode: editForm.code.trim(),
         fullName: editForm.name.trim(),
         email: editForm.email.trim(),
@@ -292,7 +350,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
       });
       if (!accepted) return;
     } else {
-      updateAdmin(editUser.id, {
+      updateAdmin?.(editUser.id, {
         adminCode: editForm.code.trim(),
         fullName: editForm.name.trim(),
         email: editForm.email.trim(),
@@ -302,7 +360,8 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
   };
 
   const openStatusModal = (user: UnifiedUser) => {
-    if (isCurrentAdmin(user)) return;
+    if (protectedAccount(user)) return;
+    setError('');
     setStatusUser(user);
     setStatusTarget(user.status === 'active' ? 'suspended' : 'active');
     setStatusReason('');
@@ -310,24 +369,32 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
 
   const applyStatus = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!statusUser || isCurrentAdmin(statusUser)) return;
+    if (!statusUser || protectedAccount(statusUser)) return;
+    if (real) {
+      void mutate(() => real.changeStatus(statusUser, statusTarget, statusReason.trim()), () => setStatusUser(null));
+      return;
+    }
     if (statusUser.role === 'student') {
-      if (!updateAccountStatus(statusUser.id, statusTarget, statusReason.trim() || undefined)) return;
+      if (!updateAccountStatus?.(statusUser.id, statusTarget, statusReason.trim() || undefined)) return;
     } else if (statusUser.role === 'teacher') {
-      updateTeacher(statusUser.id, { accountStatus: statusTarget });
+      updateTeacher?.(statusUser.id, { accountStatus: statusTarget });
     } else {
-      updateAdmin(statusUser.id, { accountStatus: statusTarget });
+      updateAdmin?.(statusUser.id, { accountStatus: statusTarget });
     }
     setStatusUser(null);
   };
 
   const confirmDelete = () => {
-    if (!deleteUser || isCurrentAdmin(deleteUser)) return;
+    if (!deleteUser || protectedAccount(deleteUser)) return;
+    if (real) {
+      void mutate(() => real.remove(deleteUser), () => setDeleteUser(null));
+      return;
+    }
     const deleted = deleteUser.role === 'student'
-      ? deleteStudent(deleteUser.id)
+      ? deleteStudent?.(deleteUser.id)
       : deleteUser.role === 'teacher'
-      ? deleteTeacher(deleteUser.id)
-      : deleteAdmin(deleteUser.id);
+      ? deleteTeacher?.(deleteUser.id)
+      : deleteAdmin?.(deleteUser.id);
     if (deleted) setDeleteUser(null);
   };
 
@@ -338,6 +405,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
   };
 
   const returnToRoleSelection = () => {
+    setError('');
     setCreateRole(null);
     setCreateForm(createEmptyForm());
   };
@@ -346,8 +414,12 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
     event.preventDefault();
     if (!createRole) return;
     if (createRole === 'student') return;
+    if (real) {
+      void mutate(() => real.save(createRole, createForm), closeCreateModal);
+      return;
+    }
     if (createRole === 'teacher') {
-      const accepted = addTeacher({
+      const accepted = addTeacher?.({
         teacherCode: createForm.code.trim(),
         fullName: createForm.name.trim(),
         email: createForm.email.trim(),
@@ -361,7 +433,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
       });
       if (!accepted) return;
     } else {
-      addAdmin({
+      addAdmin?.({
         adminCode: createForm.code.trim(),
         fullName: createForm.name.trim(),
         email: createForm.email.trim(),
@@ -371,6 +443,11 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
     }
     closeCreateModal();
   };
+
+  function openDetail(user: UnifiedUser) {
+    if (!real) setViewUser(user);
+    else void mutate(async () => { setViewUser(await real.detail(user)); }, () => {});
+  }
 
   const titles = {
     overview: {
@@ -433,7 +510,24 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
     { label: isThai ? 'สถานะปกติ' : 'Active', value: admins.filter((admin) => admin.accountStatus === 'active').length, note: isThai ? 'ปฏิบัติการได้เต็มรูปแบบ' : 'fully operational', icon: CheckCircle2, iconClass: 'text-emerald-600', valueClass: 'text-emerald-600' },
     { label: isThai ? 'ระงับสิทธิ์' : 'Suspended', value: admins.filter((admin) => admin.accountStatus === 'suspended').length, note: isThai ? 'ถูกระงับสิทธิ์' : 'access suspended', icon: AlertTriangle, iconClass: 'text-red-600', valueClass: 'text-red-600' },
   ];
-  const metrics = view === 'overview'
+  const scoped = allUsers.filter(user => !viewRole || user.role === viewRole);
+  const liveMetrics = view === 'overview' ? overviewMetrics.map((metric, index) => ({
+    ...metric, note: index === 4 ? 'สถานะข้อมูลในระบบ' : metric.note,
+    value: [allUsers.length, ...(['student', 'teacher', 'admin'] as const).map(role => allUsers.filter(user => user.role === role).length),
+      ...(['active', 'suspended', 'graduated_inactive'] as const).map(status => allUsers.filter(user => user.status === status).length)][index],
+  })) : (view === 'teachers' ? teacherMetrics : adminMetrics).map((metric, index) => {
+    if (view === 'teachers' && index >= 2) return {
+      ...metric,
+      label: index === 2 ? 'เปิดใช้งานบัญชีแล้ว' : 'รอจัดเตรียมหรือเปิดใช้งาน',
+      note: 'ข้อมูลจากระบบบัญชี',
+      value: scoped.filter(user => index === 2 ? user.lifecycleStatus === 'active' : !user.lifecycleStatus || user.lifecycleStatus === 'provisioned').length,
+    };
+    return { ...metric,
+      note: index === 1 ? 'ข้อมูลที่เปิดใช้งาน' : metric.note,
+      value: index === 0 ? scoped.length : scoped.filter(user => user.status === (index === 1 ? 'active' : 'suspended') && user.lifecycleStatus !== 'provisioned').length,
+    };
+  });
+  const metrics = real ? liveMetrics : view === 'overview'
     ? overviewMetrics
     : view === 'students'
     ? studentMetrics
@@ -451,11 +545,15 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
             {titles.eyebrow}
           </span>
           <h1 className="mt-0.5 text-2xl font-bold text-gray-900">{titles.title}</h1>
-          <p className="mt-1 text-xs text-gray-500">{titles.subtitle}</p>
+          <p className="mt-1 text-xs text-gray-500">{real && view === 'teachers'
+            ? 'จัดการข้อมูลอาจารย์ สังกัด และบัญชีที่ใช้เข้าสู่ระบบ'
+            : real && view === 'admins' ? 'จัดการบัญชีผู้ดูแลระบบและสิทธิ์จัดเตรียมบัญชี' : titles.subtitle}</p>
         </div>
         <button
           type="button"
+          disabled={Boolean(real && view === 'admins' && !real.canProvision)}
           onClick={() => {
+            setError('');
             setCreateRole(viewRole);
             setCreateOpen(true);
           }}
@@ -466,6 +564,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
         </button>
       </header>
 
+      {error && !editUser && !statusUser && !deleteUser && !createOpen && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {view === 'admins' && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900">
           <Shield className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -538,7 +637,11 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                 <option value="missing">{isThai ? 'ยังไม่มีภาพ' : 'Missing photo'}</option>
               </select>
             )}
-            {view === 'teachers' && (
+            {real && view === 'teachers' && <AcademicCascadeView academicState={academicState}
+              value={{ facultyId: facultyFilter, departmentId: departmentFilter, majorId: '' }}
+              onChange={selection => { setFacultyFilter(selection.facultyId); setDepartmentFilter(selection.departmentId); }}
+              depth={2} activeOnly={false} filter allowUnscoped />}
+            {!real && view === 'teachers' && (
               <select
                 value={icitFilter}
                 onChange={(event) => setIcitFilter(event.target.value as 'all' | 'confirmed' | 'pending')}
@@ -567,14 +670,15 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                   {view === 'students' && <th className="px-4 py-3.5">{sortHeader('year', isThai ? 'ชั้นปี' : 'Year')}</th>}
                   {view === 'students' && <th className="px-4 py-3.5">{isThai ? 'ภาพถ่ายชีวมิติ' : 'Biometric Photo'}</th>}
                   {view === 'teachers' && <th className="px-4 py-3.5">{isThai ? 'รายวิชาที่รับผิดชอบ' : 'Assigned Courses'}</th>}
-                  {view === 'teachers' && <th className="px-4 py-3.5">{isThai ? 'สถานะ ICIT' : 'ICIT Status'}</th>}
+                  {view === 'teachers' && <th className="px-4 py-3.5">{real ? 'การเปิดใช้งานบัญชี' : isThai ? 'สถานะ ICIT' : 'ICIT Status'}</th>}
                   <th className="px-4 py-3.5">{sortHeader('status', isThai ? 'สถานะบัญชี' : 'Account Status')}</th>
                   <th className="px-4 py-3.5 text-right">{isThai ? 'การจัดการ' : 'Actions'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {pagedUsers.map((user) => {
-                  const protectedAdmin = isCurrentAdmin(user);
+                  const protectedAdmin = protectedAccount(user);
+                  const canEdit = !real || user.role === 'teacher' || (user.role === 'admin' && real.canProvision);
                   return (
                     <tr key={`${user.role}-${user.id}`} className="transition-colors hover:bg-gray-50/70">
                       <td className="px-4 py-3.5 font-mono font-semibold text-gray-800">{user.code}</td>
@@ -584,7 +688,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                           {view === 'students' && user.isFirstTime && (
                             <Badge variant="warning" size="sm">{isThai ? 'รอลงทะเบียน' : 'Enrollment pending'}</Badge>
                           )}
-                          {view === 'admins' && protectedAdmin && (
+                          {view === 'admins' && isCurrentAdmin(user) && (
                             <Badge variant="warning" size="sm">{isThai ? 'บัญชีปัจจุบัน (คุณ)' : 'Current account (you)'}</Badge>
                           )}
                         </div>
@@ -616,7 +720,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                       {view === 'teachers' && (
                         <td className="px-4 py-3.5">
                           <div className="flex max-w-44 flex-wrap gap-1">
-                            {user.assignedCourses.length
+                            {real ? 'ยังไม่เปิดใช้' : user.assignedCourses.length
                               ? user.assignedCourses.map((courseCode) => <Badge key={courseCode} variant="purple" size="sm">{courseCode}</Badge>)
                               : '—'}
                           </div>
@@ -625,25 +729,28 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                       {view === 'teachers' && (
                         <td className="px-4 py-3.5">
                           <Badge variant={user.icitProfileStatus === 'confirmed' ? 'success' : 'warning'} size="sm">
-                            {user.icitProfileStatus === 'confirmed'
+                            {real ? (user.lifecycleStatus === 'active' ? 'เปิดใช้งานแล้ว' : user.lifecycleStatus === 'suspended' ? 'ถูกระงับ' : 'รอเปิดใช้งาน') : user.icitProfileStatus === 'confirmed'
                               ? (isThai ? 'ยืนยันแล้ว' : 'Confirmed')
                               : (isThai ? 'รอยืนยัน' : 'Pending')}
                           </Badge>
                         </td>
                       )}
-                      <td className="px-4 py-3.5"><AccountStatusBadge status={user.status} /></td>
+                      <td className="px-4 py-3.5">{user.lifecycleStatus === 'provisioned' ? <Badge variant="warning" size="sm">รอเปิดใช้งาน</Badge> : <AccountStatusBadgeView status={user.status} isThai={isThai} />}</td>
                       <td className="px-4 py-3.5">
                         <div className="flex justify-end gap-1.5">
-                          <button type="button" onClick={() => setViewUser(user)} className="cursor-pointer rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" title={isThai ? 'ดูข้อมูล' : 'View'}>
+                          <button type="button" onClick={() => openDetail(user)} className="cursor-pointer rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-800" title={isThai ? 'ดูข้อมูล' : 'View'}>
                             <Eye className="h-3.5 w-3.5" />
                           </button>
-                          <button type="button" onClick={() => openEditModal(user)} className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-blue-50 hover:text-blue-700" title={isThai ? 'แก้ไข' : 'Edit'}>
+                          <button type="button" disabled={!canEdit} onClick={() => openEditModal(user)} className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-blue-50 hover:text-blue-700" title={isThai ? 'แก้ไข' : 'Edit'}>
                             <Edit2 className="h-3.5 w-3.5" />
                           </button>
+                          {real?.canProvision && user.role !== 'student' && <button type="button"
+                            onClick={() => real.account(user)} title="จัดเตรียมบัญชีสอบ" aria-label="จัดเตรียมบัญชีสอบ"
+                            className="rounded-lg p-1.5 text-blue-700 hover:bg-blue-50"><KeyRound className="h-3.5 w-3.5" /></button>}
                           <button
                             type="button"
                             onClick={() => openStatusModal(user)}
-                            disabled={protectedAdmin}
+                            disabled={!canEdit || protectedAdmin}
                             className="cursor-pointer rounded-lg p-1.5 text-amber-600 hover:bg-amber-50 disabled:cursor-not-allowed disabled:text-gray-300 disabled:opacity-70"
                             title={protectedAdmin
                               ? (isThai ? 'ไม่สามารถระงับบัญชีผู้ดูแลที่กำลังใช้งาน' : 'The active admin cannot be suspended')
@@ -653,8 +760,8 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                           </button>
                           <button
                             type="button"
-                            onClick={() => !protectedAdmin && setDeleteUser(user)}
-                            disabled={protectedAdmin}
+                            onClick={() => { if (!protectedAdmin) { setError(''); setDeleteUser(user); } }}
+                            disabled={!canEdit || protectedAdmin}
                             className="cursor-pointer rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:text-gray-300 disabled:opacity-70"
                             title={protectedAdmin
                               ? (isThai ? 'ไม่สามารถลบบัญชีผู้ดูแลที่กำลังใช้งาน' : 'The active admin cannot be deleted')
@@ -727,9 +834,9 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
               [isThai ? 'อีเมลมหาวิทยาลัย' : 'University Email', viewUser.email],
               [isThai ? 'คณะ' : 'Faculty', viewUser.faculty],
               [isThai ? 'ภาควิชา' : 'Department', viewUser.department],
-              [isThai ? 'สถานะบัญชี' : 'Account Status', statusLabel(viewUser.status)],
+              [isThai ? 'สถานะบัญชี' : 'Account Status', viewUser.lifecycleStatus === 'provisioned' ? 'รอเปิดใช้งาน' : statusLabel(viewUser.status)],
               ...(viewUser.role === 'student' ? [['ชั้นปี', viewUser.year ? `ชั้นปีที่ ${viewUser.year}` : '—']] : []),
-              ...(viewUser.role === 'teacher' ? [[isThai ? 'รายวิชาที่รับผิดชอบ' : 'Assigned Courses', viewUser.assignedCourses.join(', ') || '—']] : []),
+              ...(viewUser.role === 'teacher' ? [[isThai ? 'รายวิชาที่รับผิดชอบ' : 'Assigned Courses', real ? 'ยังไม่เปิดใช้' : viewUser.assignedCourses.join(', ') || '—']] : []),
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4 border-b border-gray-100 pb-2">
                 <span className="text-gray-500">{label}</span>
@@ -745,9 +852,10 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
         )}
       </Modal>
 
-      <Modal isOpen={!!editUser} onClose={() => setEditUser(null)} title={isThai ? 'แก้ไขข้อมูลผู้ใช้งาน' : 'Edit User'} maxWidth="lg">
+      <Modal isOpen={!!editUser} busy={busy} onClose={() => setEditUser(null)} title={isThai ? 'แก้ไขข้อมูลผู้ใช้งาน' : 'Edit User'} maxWidth="lg">
         {editUser && (
           <UserForm
+            error={error} busy={busy}
             form={editForm}
             onChange={setEditForm}
             role={editUser.role}
@@ -761,7 +869,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
         )}
       </Modal>
 
-      <Modal isOpen={!!statusUser} onClose={() => setStatusUser(null)} title={isThai ? 'ยืนยันการเปลี่ยนสถานะ' : 'Confirm Status Change'} maxWidth="md">
+      <Modal isOpen={!!statusUser} busy={busy} onClose={() => setStatusUser(null)} title={isThai ? 'ยืนยันการเปลี่ยนสถานะ' : 'Confirm Status Change'} maxWidth="md">
         {statusUser && (
           <form onSubmit={applyStatus} className="space-y-4 text-left text-xs">
             <div className={`rounded-xl border p-4 ${statusTarget === 'suspended' ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-blue-200 bg-blue-50 text-blue-900'}`}>
@@ -776,9 +884,9 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                   : (isThai ? 'ผู้ใช้งานจะสามารถเข้าสู่ระบบตามสิทธิ์ของบทบาทได้อีกครั้ง' : 'Role-based system access will be restored.')}
               </p>
             </div>
-            {statusTarget === 'suspended' && statusUser.role === 'student' && (
+            {(real || (statusTarget === 'suspended' && statusUser.role === 'student')) && (
               <div>
-                <label className="mb-1 block font-semibold text-gray-700">{isThai ? 'เหตุผลการระงับสิทธิ์' : 'Suspension reason'}</label>
+                <label className="mb-1 block font-semibold text-gray-700">{real ? 'เหตุผลการเปลี่ยนสถานะ' : isThai ? 'เหตุผลการระงับสิทธิ์' : 'Suspension reason'}</label>
                 <input
                   type="text"
                   required
@@ -788,9 +896,10 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                 />
               </div>
             )}
+            {error && <p role="alert" className="text-red-700">{error}</p>}
             <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
-              <button type="button" onClick={() => setStatusUser(null)} className="cursor-pointer rounded-xl border border-gray-300 px-4 py-2 font-semibold text-gray-700 hover:bg-gray-50">{isThai ? 'ยกเลิก' : 'Cancel'}</button>
-              <button type="submit" className={`cursor-pointer rounded-xl px-5 py-2 font-semibold text-white ${statusTarget === 'suspended' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
+              <button type="button" disabled={busy} onClick={() => setStatusUser(null)} className="cursor-pointer rounded-xl border border-gray-300 px-4 py-2 font-semibold text-gray-700 hover:bg-gray-50">{isThai ? 'ยกเลิก' : 'Cancel'}</button>
+              <button type="submit" disabled={busy} className={`cursor-pointer rounded-xl px-5 py-2 font-semibold text-white ${statusTarget === 'suspended' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
                 {isThai ? 'ยืนยัน' : 'Confirm'}
               </button>
             </div>
@@ -798,7 +907,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
         )}
       </Modal>
 
-      <Modal isOpen={!!deleteUser} onClose={() => setDeleteUser(null)} title={isThai ? 'ยืนยันการลบผู้ใช้งาน' : 'Confirm User Deletion'} maxWidth="sm">
+      <Modal isOpen={!!deleteUser} busy={busy} onClose={() => setDeleteUser(null)} title={isThai ? 'ยืนยันการลบผู้ใช้งาน' : 'Confirm User Deletion'} maxWidth="sm">
         {deleteUser && (
           <div className="space-y-4 text-left text-xs">
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
@@ -807,15 +916,16 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
                 {isThai ? 'ระบบจะตรวจสอบความสัมพันธ์ของข้อมูลด้วยข้อจำกัดเดิมก่อนลบ' : 'Existing data-relation safeguards will be checked before deletion.'}
               </p>
             </div>
+            {error && <p role="alert" className="text-red-700">{error}</p>}
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDeleteUser(null)} className="cursor-pointer rounded-xl border border-gray-300 px-4 py-2 font-semibold text-gray-700 hover:bg-gray-50">{isThai ? 'ยกเลิก' : 'Cancel'}</button>
-              <button type="button" onClick={confirmDelete} className="cursor-pointer rounded-xl bg-red-600 px-5 py-2 font-semibold text-white hover:bg-red-700">{isThai ? 'ลบผู้ใช้งาน' : 'Delete User'}</button>
+              <button type="button" disabled={busy} onClick={() => setDeleteUser(null)} className="cursor-pointer rounded-xl border border-gray-300 px-4 py-2 font-semibold text-gray-700 hover:bg-gray-50">{isThai ? 'ยกเลิก' : 'Cancel'}</button>
+              <button type="button" disabled={busy} onClick={confirmDelete} className="cursor-pointer rounded-xl bg-red-600 px-5 py-2 font-semibold text-white hover:bg-red-700">{isThai ? 'ลบผู้ใช้งาน' : 'Delete User'}</button>
             </div>
           </div>
         )}
       </Modal>
 
-      <Modal isOpen={createOpen} onClose={closeCreateModal} title={isThai ? 'เพิ่มผู้ใช้งาน' : 'Create User'} maxWidth={createRole === 'student' ? '4xl' : createRole ? 'lg' : 'md'}>
+      <Modal isOpen={createOpen} busy={busy} onClose={closeCreateModal} title={isThai ? 'เพิ่มผู้ใช้งาน' : 'Create User'} maxWidth={createRole === 'student' ? '4xl' : createRole ? 'lg' : 'md'}>
         {!createRole ? (
           <div className="space-y-3 text-left">
             <p className="text-xs text-gray-500">{isThai ? 'เลือกประเภทบัญชีที่ต้องการสร้าง' : 'Choose the type of account to create.'}</p>
@@ -823,7 +933,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
               { role: 'student' as const, icon: GraduationCap, th: 'เพิ่มนักศึกษา', en: 'Add Student', color: 'text-blue-700 bg-blue-50 border-blue-200' },
               { role: 'teacher' as const, icon: UserCog, th: 'เพิ่มอาจารย์', en: 'Add Teacher', color: 'text-purple-700 bg-purple-50 border-purple-200' },
               { role: 'admin' as const, icon: Shield, th: 'เพิ่มผู้ดูแลระบบ', en: 'Add Admin', color: 'text-red-700 bg-red-50 border-red-200' },
-            ]).map((option) => {
+            ]).filter(option => !real || option.role !== 'admin' || real.canProvision).map((option) => {
               const Icon = option.icon;
               return (
                 <button
@@ -842,7 +952,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
               );
             })}
           </div>
-        ) : createRole === 'student' ? (
+        ) : createRole === 'student' ? (real ? real.studentEditor(returnToRoleSelection, closeCreateModal) :
           <StudentEditorForm
             onCancel={returnToRoleSelection}
             onSuccess={closeCreateModal}
@@ -850,6 +960,7 @@ const GeneralUserRoleManager: React.FC<UserRoleManagerProps> = ({ view }) => {
           />
         ) : (
           <UserForm
+            error={error} busy={busy}
             form={createForm}
             onChange={setCreateForm}
             role={createRole}
@@ -881,9 +992,11 @@ interface UserFormProps {
   onCancel: () => void;
   secondaryLabel?: string;
   submitLabel: string;
+  busy?: boolean;
+  error?: string;
 }
 
-const UserForm: React.FC<UserFormProps> = ({ form, onChange, role, isThai, academicState, existingTeacher, onSubmit, onCancel, secondaryLabel, submitLabel }) => {
+const UserForm: React.FC<UserFormProps> = ({ form, onChange, role, isThai, academicState, existingTeacher, onSubmit, onCancel, secondaryLabel, submitLabel, busy, error }) => {
   const teacherAffiliationError = role === 'teacher'
     ? validateTeacherAffiliation(academicState, form, existingTeacher)
     : undefined;
@@ -904,7 +1017,7 @@ const UserForm: React.FC<UserFormProps> = ({ form, onChange, role, isThai, acade
       <input type="email" required value={form.email} onChange={(event) => onChange((current) => ({ ...current, email: event.target.value }))} className="w-full rounded-xl border border-gray-300 px-3 py-2 font-normal focus:ring-2 focus:ring-blue-500" />
     </label>
     {role === 'teacher' && (
-      <AcademicCascade
+      <AcademicCascadeView academicState={academicState}
         value={{ facultyId: form.facultyId, departmentId: form.departmentId, majorId: '' }}
         onChange={(selection) => onChange((current) => ({
           ...current,
@@ -934,6 +1047,7 @@ const UserForm: React.FC<UserFormProps> = ({ form, onChange, role, isThai, acade
         </label>
       </div>
     )}
+    {error && <p role="alert" className="text-red-700">{error}</p>}
     {teacherAffiliationError && <p role="alert" className="rounded-xl border border-red-100 bg-red-50 p-3 text-red-700">{teacherAffiliationError}</p>}
     {role === 'student' && (
       <label className="block space-y-1 font-semibold text-gray-700">
@@ -943,7 +1057,7 @@ const UserForm: React.FC<UserFormProps> = ({ form, onChange, role, isThai, acade
     )}
     <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
       <button type="button" onClick={onCancel} className="cursor-pointer rounded-xl border border-gray-300 px-4 py-2 font-semibold text-gray-700 hover:bg-gray-50">{secondaryLabel || (isThai ? 'ยกเลิก' : 'Cancel')}</button>
-      <button type="submit" disabled={Boolean(teacherAffiliationError)} className="cursor-pointer rounded-xl bg-blue-600 px-5 py-2 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">{submitLabel}</button>
+      <button type="submit" disabled={busy || Boolean(teacherAffiliationError)} className="cursor-pointer rounded-xl bg-blue-600 px-5 py-2 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40">{submitLabel}</button>
     </div>
   </form>;
 };

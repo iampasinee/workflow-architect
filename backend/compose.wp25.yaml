@@ -1,0 +1,8 @@
+# Add after compose.wp24.yaml. Reuse the approved project and data volume.
+services:
+  migrate:
+    image: ${WP25_IMAGE:?set the verified WP25 image}
+    environment:
+      SECURELAB_WP25_APPLICATION_MIGRATION_APPROVED: ${WP25_APPLICATION_MIGRATION_APPROVED:-false}
+  api:
+    image: ${WP25_IMAGE:?set the verified WP25 image}

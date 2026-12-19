@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { academicPath, formatMajorLabel, isAcademicPathActive, matchesAcademicHierarchy } from '../../services/academicState';
+import type { AcademicState } from '../../types/academic';
 
 export interface AcademicSelection {
   facultyId: string;
@@ -14,7 +15,7 @@ export const emptyAcademicSelection: AcademicSelection = {
   majorId: '',
 };
 
-export const defaultAcademicSelection = (state: ReturnType<typeof useApp>['academicState']): AcademicSelection => {
+export const defaultAcademicSelection = (state: AcademicState): AcademicSelection => {
   const faculty = state.faculties.find((item) => isAcademicPathActive(state, 'faculties', item.id));
   const department = state.departments.find((item) => item.facultyId === faculty?.id && isAcademicPathActive(state, 'departments', item.id));
   const major = state.majors.find((item) => item.departmentId === department?.id && isAcademicPathActive(state, 'majors', item.id));
@@ -35,7 +36,13 @@ interface AcademicCascadeProps {
 
 const selectClass = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 focus:outline-blue-600';
 
-export const AcademicCascade: React.FC<AcademicCascadeProps> = ({
+export const AcademicCascade: React.FC<AcademicCascadeProps> = (props) => {
+  const { academicState } = useApp();
+  return <AcademicCascadeView {...props} academicState={academicState} />;
+};
+
+export const AcademicCascadeView: React.FC<AcademicCascadeProps & { academicState: AcademicState }> = ({
+  academicState,
   value,
   onChange,
   depth = 3,
@@ -46,7 +53,6 @@ export const AcademicCascade: React.FC<AcademicCascadeProps> = ({
   filter = false,
   allowUnscoped = false,
 }) => {
-  const { academicState } = useApp();
   const available = (tier: 'faculties' | 'departments' | 'majors', id: string) =>
     !activeOnly || isAcademicPathActive(academicState, tier, id) || retained?.[tier === 'faculties' ? 'facultyId' : tier === 'departments' ? 'departmentId' : 'majorId'] === id;
   const faculties = academicState.faculties.filter((item) => available('faculties', item.id));

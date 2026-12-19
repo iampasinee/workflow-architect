@@ -12,6 +12,7 @@ interface ModalProps {
   children: React.ReactNode;
   footer?: React.ReactNode;
   headerContent?: React.ReactNode;
+  compactHeight?: boolean;
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '640' | 'wide';
 }
 
@@ -23,6 +24,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
   headerContent,
+  compactHeight = false,
   maxWidth = 'lg',
 }) => {
   const panel = useRef<HTMLDivElement>(null);
@@ -86,7 +88,7 @@ export const Modal: React.FC<ModalProps> = ({
   }[maxWidth];
 
   return (
-    <div className="fixed inset-0 z-[100] overflow-y-auto">
+    <div className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
@@ -102,7 +104,7 @@ export const Modal: React.FC<ModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          className={`relative w-full ${maxWidthClass} transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all border border-gray-100 flex flex-col ${maxWidth === 'wide' ? 'max-h-[calc(100vh-32px)]' : 'max-h-[90vh]'}`}
+          className={`relative w-full ${maxWidthClass} transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all border border-gray-100 flex flex-col ${compactHeight ? 'max-h-[80dvh]' : maxWidth === 'wide' ? 'max-h-[calc(100vh-32px)]' : 'max-h-[90vh]'}`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -121,7 +123,7 @@ export const Modal: React.FC<ModalProps> = ({
           {headerContent && <div className="shrink-0">{headerContent}</div>}
 
           {/* Body */}
-          <div className="overflow-y-auto px-6 py-4 flex-1">
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-6 py-4 flex-1">
             {children}
           </div>
 

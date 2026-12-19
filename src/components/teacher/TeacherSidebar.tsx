@@ -19,16 +19,31 @@ interface TeacherSidebarProps {
   onMobileClose?: () => void;
 }
 
-export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
+export const TeacherSidebar: React.FC<TeacherSidebarProps> = (props) => {
+  const { activeTeacherRoute, setActiveTeacherRoute, violations, language } = useApp();
+  return <TeacherSidebarView {...props} activeTeacherRoute={activeTeacherRoute}
+    setActiveTeacherRoute={setActiveTeacherRoute} language={language} demo
+    activeViolationsCount={violations.filter(v => !v.acknowledged).length} />;
+};
+
+export const TeacherSidebarView: React.FC<TeacherSidebarProps & {
+  activeTeacherRoute: string;
+  setActiveTeacherRoute: (route: string) => void;
+  language?: string;
+  demo?: boolean;
+  activeViolationsCount?: number;
+}> = ({
   collapsed,
   onToggle,
   mobileOpen = false,
   onMobileClose,
+  activeTeacherRoute,
+  setActiveTeacherRoute,
+  language = 'th',
+  demo,
+  activeViolationsCount = 0,
 }) => {
-  const { activeTeacherRoute, setActiveTeacherRoute, violations, language } = useApp();
   const isThai = language === 'th';
-
-  const activeViolationsCount = violations.filter((v) => !v.acknowledged).length;
 
   const menuItems = [
     { id: 'T1', label: 'แดชบอร์ด', icon: LayoutDashboard, routes: ['T1', 'T4'] },
@@ -113,13 +128,13 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
         </div>
 
         {/* Footer Info */}
-        <div className={`p-4 border-t border-gray-100 bg-gray-50/50 m-2 rounded-xl text-[11px] text-gray-500 space-y-1 ${collapsed ? 'md:hidden' : ''}`}>
+        {demo && <div className={`p-4 border-t border-gray-100 bg-gray-50/50 m-2 rounded-xl text-[11px] text-gray-500 space-y-1 ${collapsed ? 'md:hidden' : ''}`}>
           <div className="flex items-center gap-1.5 text-emerald-700 font-medium">
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>{isThai ? 'ระบบคุมสอบ ICIT ทำงานปกติ' : 'ICIT Proctor Session Active'}</span>
           </div>
           <div>{isThai ? 'เชื่อมต่อห้องแล็บ 301 แล้ว' : 'Computer Lab 301 Connected'}</div>
-        </div>
+        </div>}
       </aside>
     </>
   );

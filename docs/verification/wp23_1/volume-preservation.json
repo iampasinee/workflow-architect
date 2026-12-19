@@ -1,0 +1,11 @@
+﻿{
+    "volumes":  [
+                    "securelab-wp21-dev-b886a28c_pgdata",
+                    "securelab-wp21-qual-c97038be_pgdata",
+                    "securelab-wp23-app-24bc91e7_pgdata",
+                    "securelab-wp23-test-24bc91e7_pgdata"
+                ],
+    "preserved":  true,
+    "test_services":  "stopped",
+    "app_services":  "running"
+}

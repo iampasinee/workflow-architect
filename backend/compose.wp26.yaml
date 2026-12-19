@@ -1,0 +1,11 @@
+# Add after compose.wp25.yaml. Enable only on the verified WP26 schema.
+services:
+  migrate:
+    image: ${WP26_IMAGE:?set the verified WP26 image}
+    environment:
+      SECURELAB_WP26_APPLICATION_MIGRATION_APPROVED: ${WP26_APPLICATION_MIGRATION_APPROVED:-false}
+  api:
+    image: ${WP26_IMAGE:?set the verified WP26 image}
+    environment:
+      SECURELAB_MASTERS_ENABLED: 'true'
+      SECURELAB_LIFECYCLE_ENABLED: 'true'

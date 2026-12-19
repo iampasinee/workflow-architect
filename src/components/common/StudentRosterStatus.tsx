@@ -55,13 +55,14 @@ function StatusBadge({ tone, label, className }: { tone: 'positive' | 'neutral' 
   return <td className={className}><span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 font-medium ${color}`}>{label}</span></td>;
 }
 
-export function StudentRosterStatusCells({ status, registered, faceEnrolled, cellClass }: StudentAuthStatus & {
+export function StudentRosterStatusCells({ status, registered, faceEnrolled, faceDeferred, cellClass }: StudentAuthStatus & {
   status: Student['accountStatus'];
   cellClass: string;
+  faceDeferred?: boolean;
 }) {
   return <>
     <StatusBadge className={cellClass} tone={status === 'active' ? 'positive' : 'danger'} label={operationalStatusLabels[status]} />
     <StatusBadge className={cellClass} tone={registered ? 'positive' : 'neutral'} label={studentRegistrationLabel(registered)} />
-    <StatusBadge className={cellClass} tone={faceEnrolled ? 'positive' : 'neutral'} label={studentRegistrationLabel(faceEnrolled)} />
+    <StatusBadge className={cellClass} tone={faceEnrolled ? 'positive' : 'neutral'} label={faceDeferred ? 'ยังไม่เปิดใช้' : studentRegistrationLabel(faceEnrolled)} />
   </>;
 }

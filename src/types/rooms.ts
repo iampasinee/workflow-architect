@@ -18,10 +18,10 @@ export interface ExamRoomRecord {
   status: DeviceReadiness;
   rows: number;
   columns: number;
-  unusedPositions?: RoomPosition[];
+  unusedPositions?: (RoomPosition & { kind?: 'aisle' | 'unused' })[];
 }
 export interface RoomPosition { row: number; column: number }
-export interface RoomPositionEdit extends RoomPosition { kind: 'seat' | 'unused' }
+export interface RoomPositionEdit extends RoomPosition { kind: 'seat' | 'unused' | 'aisle' }
 export interface RoomSeatRecord extends RoomPosition {
   id: string;
   roomId: string;

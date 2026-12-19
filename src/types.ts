@@ -181,6 +181,7 @@ export interface Section {
   createdAt?: string;
   updatedAt?: string;
   studentCount?: number;
+  version?: number;
 }
 
 export interface Course {
@@ -234,6 +235,8 @@ export interface ExamSession {
   format: ExamFormat;
   fileRequirements: {
     questionRequirements?: import('./types/questionSubmission').QuestionSubmissionRequirement[];
+    extensionMode?: 'allow_all' | 'allow_list';
+    questionPolicyEnabled?: boolean;
     acceptedExtensions: string[]; // e.g. ['.zip', '.py']
     maxSizeMb: number;
     filenamePattern: string; // e.g. "{studentCode}_final"

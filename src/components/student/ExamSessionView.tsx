@@ -680,7 +680,8 @@ export const ExamSessionView: React.FC = () => {
   const selectedQuestion = Number(question);
   const selectedPolicy = activeExam && resolveQuestionPolicy(activeExam, selectedQuestion);
   const selectedCompliance = configured && activeExam && selectedQuestion > 0
-    ? questionCompliance(activeExam, selectedQuestion, readyFiles.filter((file) => file.questionNumber === selectedQuestion).map((file) => file.extension)) : undefined;
+    ? questionCompliance(activeExam, selectedQuestion, readyFiles.filter((file) => file.questionNumber === selectedQuestion &&
+      (!activeExam.fileRequirements.extensionMode || !answerFileError(activeExam, file))).map((file) => file.extension)) : undefined;
   const canFinishExam = canUpload && !fileMutationPending && compliance?.status === 'complete' && !hasBlockingFiles;
 
   const getStagedStatusLabel = (status: StagedUploadStatus) => {
@@ -996,7 +997,7 @@ export const ExamSessionView: React.FC = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-blue-800/70">{isThai ? 'ประเภทไฟล์ที่รองรับ' : 'Allowed file types'}</span>
                       <div className="flex flex-wrap gap-1.5">
-                        {(activeExam?.fileRequirements.acceptedExtensions || []).map((extension) => (
+                        {activeExam?.fileRequirements.extensionMode === 'allow_all' ? 'อนุญาตทุกนามสกุลไฟล์' : (activeExam?.fileRequirements.acceptedExtensions || []).map((extension) => (
                           <span
                             key={extension}
                             className="rounded-md border border-blue-200 bg-white px-2 py-0.5 font-mono font-bold text-blue-700"
@@ -1118,7 +1119,7 @@ export const ExamSessionView: React.FC = () => {
                 </fieldset>
                 {selectedCompliance && selectedPolicy && <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm" aria-label="สถานะไฟล์รายข้อ">
                   <strong>ข้อ {selectedQuestion} · พร้อมส่ง {selectedCompliance.files} ไฟล์</strong>
-                  <p>{selectedPolicy.count ? `${fileCountLabels[selectedPolicy.count.mode]} ${selectedPolicy.count.count} ไฟล์` : 'ใช้ข้อกำหนดทั่วไป'} · <span className="font-mono">{selectedPolicy.extensions.join(', ')}</span></p>
+                  <p>{selectedPolicy.count ? `${fileCountLabels[selectedPolicy.count.mode]} ${selectedPolicy.count.count} ไฟล์` : 'ใช้ข้อกำหนดทั่วไป'} · <span className="font-mono">{selectedPolicy.allowAll ? 'อนุญาตทุกนามสกุลไฟล์' : selectedPolicy.extensions.join(', ')}</span></p>
                   {selectedPolicy.quantities.map(({ extension, count }) => <p key={extension}>ต้องส่ง <span className="font-mono">{extension}</span> อย่างน้อย {count} ไฟล์</p>)}
                   <p role="status" className={selectedCompliance.issues.length ? 'text-amber-800' : 'text-emerald-800'}>
                     {selectedCompliance.issues.join(' · ') || 'ครบตามเงื่อนไขรายข้อ'}
@@ -1160,7 +1161,7 @@ export const ExamSessionView: React.FC = () => {
                   <div className="text-xs text-gray-500 mt-1">
                     {isThai ? 'นามสกุลที่รองรับ: ' : 'Accepted extensions: '}
                     <span className="font-mono text-gray-700 font-medium">
-                      {selectedPolicy?.extensions.join(', ')}
+                      {selectedPolicy?.allowAll ? 'อนุญาตทุกนามสกุลไฟล์' : selectedPolicy?.extensions.join(', ')}
                     </span> • {isThai ? 'ขนาดสูงสุด ' : 'Max '}
                     {activeExam?.fileRequirements.maxSizeMb} MB{isThai ? ' ต่อไฟล์' : ' per file'}
                   </div>

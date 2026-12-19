@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { importRowLabels, readRosterFile, reviewNewStudents, rosterHeader } from '../../services/rosterImport';
 import { classGroupsForCohort } from '../../services/academicState';
 import { getAdmissionYearOptions } from '../../utils/academicYear';
+import type { AcademicState } from '../../types/academic';
+import type { StudentImportContext } from '../../services/studentMaster';
 import { Modal } from '../common/Modal';
-import { AcademicCascade, emptyAcademicSelection } from './AcademicCascade';
+import { AcademicCascadeView, emptyAcademicSelection } from './AcademicCascade';
 
 const example = [
   rosterHeader.join(','),
@@ -14,6 +16,39 @@ const example = [
 
 export function StudentImportDialog({ onClose }: { onClose: () => void }) {
   const { students, mockAuthUsers, importStudents, academicState } = useApp();
+  const prototype = useMemo(() => ({
+    review: (table: string[][], scope: StudentImportContext) =>
+      reviewNewStudents(table, students, mockAuthUsers, academicState, scope),
+    commit: importStudents,
+  }), [students, mockAuthUsers, academicState, importStudents]);
+  return <StudentImportView onClose={onClose} academicState={academicState} prototype={prototype} />;
+}
+
+export interface ImportPreviewRow {
+  line: number;
+  studentCode: string;
+  fullName: string;
+  email: string;
+  status: keyof typeof importRowLabels;
+  error?: string;
+}
+export interface StudentImportSource {
+  review: (file: File, scope: StudentImportContext, signal: AbortSignal) =>
+    Promise<{ rows: ImportPreviewRow[]; reviewToken: string; sourceDigest: string }>;
+  commit: (reviewToken: string, digest: string) => Promise<{ count: number }>;
+}
+
+export function StudentImportView({ onClose, academicState, currentAcademicYear, prototype, real, onImported }: {
+  onClose: () => void;
+  academicState: AcademicState;
+  currentAcademicYear?: number;
+  prototype?: {
+    review: (table: string[][], scope: StudentImportContext) => ImportPreviewRow[];
+    commit: (table: string[][], scope: StudentImportContext) => { success: boolean; error?: string };
+  };
+  real?: StudentImportSource;
+  onImported?: (count: number) => void;
+}) {
   const [selection, setSelection] = useState(emptyAcademicSelection);
   const [year, setYear] = useState('');
   const [classGroupId, setClassGroupId] = useState('');
@@ -22,24 +57,46 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
   const [table, setTable] = useState<string[][] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [file, setFile] = useState<File>();
+  const [reviewing, setReviewing] = useState(false);
+  const [server, setServer] = useState<{ rows: ImportPreviewRow[]; reviewToken: string; sourceDigest: string; key: string }>();
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const scopeKey = [selection.majorId, year, classGroupId, reviewVersion].join('|');
+  useEffect(() => {
+    if (!real || !file || !selection.majorId || !year) return;
+    const controller = new AbortController();
+    setReviewing(true);
+    setError('');
+    real.review(file, {
+      majorId: selection.majorId, admissionYear: Number(year), classGroupId: classGroupId || undefined,
+    }, controller.signal).then(result => {
+      if (!controller.signal.aborted) setServer({ ...result, key: scopeKey });
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'อ่านไฟล์ไม่สำเร็จ');
+    }).finally(() => {
+      if (!controller.signal.aborted) setReviewing(false);
+    });
+    return () => { controller.abort(); };
+  }, [real, file, selection.majorId, year, classGroupId, scopeKey]);
   const preview = useMemo(() => {
-    if (!table) return { rows: [], error: '' };
+    if (!table || !prototype) return { rows: [], error: '' };
     try {
-      return { rows: reviewNewStudents(table, students, mockAuthUsers, academicState, {
+      return { rows: prototype.review(table, {
         majorId: selection.majorId, admissionYear: Number(year), classGroupId: classGroupId || undefined,
       }), error: '' };
     } catch (cause) {
       return { rows: [], error: cause instanceof Error ? cause.message : 'ตรวจสอบตารางไม่สำเร็จ' };
     }
-  }, [table, students, mockAuthUsers, academicState, selection.majorId, year, classGroupId]);
+  }, [table, prototype, selection.majorId, year, classGroupId]);
   const groups = year && selection.majorId ? classGroupsForCohort(academicState, selection.majorId, Number(year), true) : [];
-  const counts = preview.rows.reduce((totals, row) => {
+  const rows = real ? (server?.key === scopeKey ? server.rows : []) : preview.rows;
+  const counts = rows.reduce((totals, row) => {
     totals[row.status] += 1;
     return totals;
   }, { NEW_VALID: 0, EXISTING_MATCH: 0, DUPLICATE_IN_FILE: 0, IDENTITY_CONFLICT: 0, INVALID_ROW: 0, ADMISSION_YEAR_CONFLICT: 0 });
-  const shownRows = preview.rows.filter((row) => !filter || (filter === 'errors' ? row.error : row.status === filter));
-  const invalidCount = preview.rows.filter((row) => row.error).length;
-  const ready = !busy && preview.rows.length > 0 && !invalidCount && selection.majorId && year;
+  const shownRows = rows.filter((row) => !filter || (filter === 'errors' ? row.error : row.status === filter));
+  const invalidCount = rows.filter((row) => row.error).length;
+  const ready = !busy && !reviewing && rows.length > 0 && !invalidCount && selection.majorId && year;
 
   async function selectFile(file?: File) {
     if (!file) return;
@@ -47,6 +104,11 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
     setError('');
     setFilter('');
     setFileName(file.name);
+    if (real) {
+      setServer(undefined);
+      setFile(file);
+      return;
+    }
     setBusy(true);
     try {
       setTable(await readRosterFile(file));
@@ -57,9 +119,24 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  function confirm() {
-    if (!ready || !table) return;
-    const result = importStudents(table, { majorId: selection.majorId, admissionYear: Number(year), classGroupId: classGroupId || undefined });
+  async function confirm() {
+    if (!ready) return;
+    if (real && server) {
+      setBusy(true);
+      try {
+        const result = await real.commit(server.reviewToken, server.sourceDigest);
+        onImported?.(result.count);
+        onClose();
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : 'นำเข้าไม่สำเร็จ');
+        setServer(undefined);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!table || !prototype) return;
+    const result = prototype.commit(table, { majorId: selection.majorId, admissionYear: Number(year), classGroupId: classGroupId || undefined });
     if (result.success) onClose();
     else setError(result.error || 'นำเข้าไม่สำเร็จ');
   }
@@ -73,7 +150,7 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
     <div className="space-y-5 text-left">
       <section className="space-y-3">
         <p className="text-sm font-semibold text-slate-800">เลือกสาขาวิชาและปีที่เข้าศึกษาสำหรับทุกคนในไฟล์นี้</p>
-        <AcademicCascade value={selection} onChange={(next) => {
+        <AcademicCascadeView academicState={academicState} disabled={busy} value={selection} onChange={(next) => {
           if (next.majorId !== selection.majorId) setClassGroupId('');
           setSelection(next);
         }} required />
@@ -81,7 +158,7 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
         <label className="block text-xs font-semibold text-slate-700">ปีที่เข้าศึกษา
           <select aria-label="ปีที่เข้าศึกษา" value={year} onChange={(event) => { setYear(event.target.value); setClassGroupId(''); }} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm">
             <option value="">เลือกปีที่เข้าศึกษา</option>
-            {getAdmissionYearOptions().map((value) => <option key={value} value={value}>{value}</option>)}
+            {getAdmissionYearOptions(currentAcademicYear).map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
         <label className="block text-xs font-semibold text-slate-700">กลุ่มเรียน
@@ -98,10 +175,11 @@ export function StudentImportDialog({ onClose }: { onClose: () => void }) {
         <a download="ตัวอย่างนำเข้านักศึกษา.csv" href={'data:text/csv;charset=utf-8,' + encodeURIComponent('\uFEFF' + example)} className="inline-block text-sm font-semibold text-blue-700 underline">ดาวน์โหลดตัวอย่าง CSV</a>
         <input type="file" aria-label="เลือกไฟล์นำเข้านักศึกษา" accept=".csv,.xlsx,.pdf" disabled={busy} className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2" onChange={(event) => { void selectFile(event.target.files?.[0]); event.target.value = ''; }} />
       </section>
-      {busy && <p role="status" className="text-sm">กำลังอ่านไฟล์…</p>}
+      {(busy || reviewing) && <p role="status" className="text-sm">{busy && real ? 'กำลังบันทึกรายชื่อ…' : 'กำลังอ่านไฟล์…'}</p>}
       {(error || preview.error) && <p role="alert" className="text-sm text-red-700">{error || preview.error}</p>}
-      {preview.rows.length > 0 && <section className="space-y-2">
-        <p className="break-all text-sm font-semibold">{fileName} · {preview.rows.length} รายชื่อ</p>
+      {real && error && file && <button type="button" className="text-sm text-blue-700 underline" onClick={() => setReviewVersion(value => value + 1)}>ตรวจไฟล์อีกครั้ง</button>}
+      {rows.length > 0 && <section className="space-y-2">
+        <p className="break-all text-sm font-semibold">{fileName} · {rows.length} รายชื่อ</p>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
           {(Object.entries(importRowLabels) as [keyof typeof importRowLabels, string][]).map(([status, label]) => <div key={status} className="flex justify-between gap-2 rounded-lg bg-slate-50 p-2"><dt>{label}</dt><dd className="font-bold">{counts[status]}</dd></div>)}
         </dl>

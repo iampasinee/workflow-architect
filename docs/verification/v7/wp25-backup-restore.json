@@ -1,0 +1,16 @@
+{
+  "database": "securelab_v6_clean_24bc91e7",
+  "directory": "%LOCALAPPDATA%\\SecureLab-WP23-24bc91e7",
+  "filename": "wp25-pre-migration-20261212-175406.pgcustom",
+  "size_bytes": 60516,
+  "sha256": "c4937f46c70ceef6601f71abdefdd0836594b48fce19da45fd051b6125a972a4",
+  "archive_catalog_verified": true,
+  "directory_acl_owner_only": true,
+  "restored_isolated_network_none_tmpfs": true,
+  "restore_revision": "0003_wp24",
+  "restore_account_count": 1,
+  "restore_reference_count": 15,
+  "restore_audit_event_count": 11,
+  "restore_commissioned_flag_confirmed": true,
+  "database_ownership_and_grants_rehearsed": false
+}

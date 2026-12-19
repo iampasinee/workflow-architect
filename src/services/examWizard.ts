@@ -15,7 +15,7 @@ import type { CourseTerm } from '../types/course';
 import { parseCourseSemester } from '../utils/academicPeriod';
 import { scheduledDeadline } from './examTiming';
 import type { QuestionSubmissionRequirement } from '../types/questionSubmission';
-import { getExamQuestionCount, normalizeQuestionRequirements, questionPolicyError } from './questionSubmission';
+import { getExamQuestionCount, normalizeQuestionRequirements, questionExtensionMode, questionPolicyError, validPositiveCount } from './questionSubmission';
 export { getExamQuestionCount, normalizeFileExtension } from './questionSubmission';
 
 export interface ExamWizardState {
@@ -34,6 +34,8 @@ export interface ExamWizardState {
   endTime: string;
   roomId: string;
   format: 'online' | 'offline';
+  extensionMode?: 'allow_all' | 'allow_list';
+  questionPolicyEnabled?: boolean;
   acceptedExtensions: string[];
   maxSizeMb: number;
   filenamePattern: string;
@@ -170,6 +172,8 @@ export const createEmptyExamWizardState = (): ExamWizardState => ({
   endTime: '12:00',
   roomId: '',
   format: 'online',
+  extensionMode: 'allow_list',
+  questionPolicyEnabled: false,
   acceptedExtensions: ['.zip', '.pdf'],
   maxSizeMb: 100,
   filenamePattern: '{studentCode}_final',
@@ -199,6 +203,8 @@ export const examWizardStateFromSession = (exam: ExamSession): ExamWizardState =
   endTime: exam.endTime,
   roomId: exam.roomId,
   format: exam.format,
+  extensionMode: exam.fileRequirements.extensionMode,
+  questionPolicyEnabled: exam.fileRequirements.questionPolicyEnabled,
   acceptedExtensions: [...exam.fileRequirements.acceptedExtensions],
   maxSizeMb: exam.fileRequirements.maxSizeMb,
   filenamePattern: exam.fileRequirements.filenamePattern,
@@ -389,6 +395,18 @@ export const applyRecommendedExamResources = (policy: ExamPolicy, format: ExamSe
     : next;
 };
 
+export function withQuestionPolicyDefaults(state: ExamWizardState): ExamWizardState {
+  if (!state.extensionMode || !state.questionPolicyEnabled || !validPositiveCount(state.questionCount) || state.questionCount > 500) return state;
+  const rows = new Map(state.questionRequirements?.map(row => [row.questionNumber, row]));
+  for (let number = 1; number <= state.questionCount; number++) {
+    const row = rows.get(number);
+    rows.set(number, row ? { ...row, extensionMode: questionExtensionMode(row) } : {
+      questionNumber: number, extensionMode: 'inherit_global', fileCount: { mode: 'exact', count: 1 },
+    });
+  }
+  return { ...state, questionRequirements: [...rows.values()] };
+}
+
 export const validateExamWizard = (state: ExamWizardState, environment: ExamWizardEnvironment) => {
   const errors: Record<string, string> = {};
   const course = environment.courses.find((candidate) => candidate.id === state.courseId && candidate.status === 'active');
@@ -419,10 +437,12 @@ export const validateExamWizard = (state: ExamWizardState, environment: ExamWiza
   if (conflict) errors.conflict = `ห้อง ${room?.labName || ''} มีการสอบในช่วงเวลานี้แล้ว`;
   if (reservationChanged && room && state.layout && !validLayout(state.layout, room)) errors.layout = 'กรุณาระบุแถวและคอลัมน์ภายในผังห้อง';
   if ((reservationChanged || rosterChanged) && room && eligibleCount > availableExamSeats(room, original ? state.layout : undefined).length) errors.capacity = 'จำนวนที่นั่งไม่เพียงพอสำหรับผู้เข้าสอบ';
-  if (!state.acceptedExtensions.length) errors.files = 'กรุณาเลือกประเภทไฟล์อย่างน้อย 1 ประเภท';
+  if (state.extensionMode !== 'allow_all' && !state.acceptedExtensions.length) errors.files = 'กรุณาเลือกประเภทไฟล์อย่างน้อย 1 ประเภท';
   const questionError = questionPolicyError({ questionCount: state.questionCount, fileRequirements: state });
   if (questionError) errors.questions = questionError;
-  if (!Number.isFinite(state.maxSizeMb) || state.maxSizeMb < 1) errors.maxSizeMb = 'ขนาดไฟล์สูงสุดต้องมากกว่า 0 MB';
+  if (!Number.isFinite(state.maxSizeMb) || state.maxSizeMb < 1 || state.maxSizeMb > 500) {
+    errors.maxSizeMb = 'ขนาดไฟล์สูงสุดต้องอยู่ระหว่าง 1–500 MB';
+  }
   if (state.format === 'online' && !['allowlist', 'blocklist'].includes(state.policy.online.resourceMode)) {
     errors.onlinePolicy = 'กรุณาเลือกรูปแบบการควบคุมออนไลน์';
   } else if (state.format === 'online' && state.policy.online.resourceMode === 'allowlist' &&
@@ -455,7 +475,10 @@ export const examWizardToSession = (
   roomId: state.roomId,
   format: state.format,
   fileRequirements: {
-    questionRequirements: normalizeQuestionRequirements(state.questionRequirements),
+    extensionMode: state.extensionMode,
+    questionPolicyEnabled: state.questionPolicyEnabled,
+    questionRequirements: state.questionPolicyEnabled === false ? undefined : normalizeQuestionRequirements(state.questionRequirements)?.map(row =>
+      row.extensionMode === 'inherit_global' ? { ...row, allowedExtensions: undefined } : row),
     acceptedExtensions: state.acceptedExtensions,
     maxSizeMb: state.maxSizeMb,
     filenamePattern: state.filenamePattern,

@@ -2,10 +2,10 @@ from alembic import context
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-from app import wp23_models  # noqa: F401 -- registers application tables
 from app.config import SCHEMA, MigrationSettings
 from app.db import metadata
 from app.wp23_target import verify_target
+from app.wp25_academic import academic_metadata
 
 
 def include_name(name, object_type, _parent_names):
@@ -32,7 +32,7 @@ def migrate_online() -> None:
             connection.rollback()
             context.configure(
                 connection=connection,
-                target_metadata=metadata,
+                target_metadata=[metadata, academic_metadata],
                 include_schemas=True,
                 include_name=include_name,
                 version_table_schema=SCHEMA,

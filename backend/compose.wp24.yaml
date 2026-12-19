@@ -1,0 +1,16 @@
+﻿# WP24 reuses the approved WP23 project, database, networks and volume.
+services:
+  migrate:
+    image: securelab-wp24-auth:24bc91e7
+    environment:
+      SECURELAB_WP24_APPLICATION_MIGRATION_APPROVED: ${WP24_APPLICATION_MIGRATION_APPROVED:-false}
+  api:
+    image: securelab-wp24-auth:24bc91e7
+    environment:
+      SECURELAB_AUTH_ORIGIN: ${WP24_AUTH_ORIGIN:?set the approved same-origin frontend}
+      SECURELAB_AUTH_KEY_FILE: /run/secrets/wp24_auth_key
+    secrets:
+      - wp24_auth_key
+secrets:
+  wp24_auth_key:
+    file: ${WP21_SECRETS_DIR:?use the existing approved secrets directory}/wp24-auth.key

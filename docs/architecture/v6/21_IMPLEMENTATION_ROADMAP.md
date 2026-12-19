@@ -42,3 +42,17 @@ Exact topology draft with distinct names is recorded in the WP23 Environment Man
 WP22 ผ่าน requalification และ Owner Acceptance. WP23 ใช้ 0002_wp23 เพื่อเพิ่ม 10 ตาราง, D02/D03 reference seeds, local hash chain และ D04 bootstrap CLI. Clean app initialized แล้ว. Owner commissioning ของ Admin จริงยังค้าง. WP24 และ work packages ถัดไปต้องมีการอนุมัติแยกก่อนเริ่ม. Exam context FKs ยังเป็นงาน WP30/WP32/WP34 และ physical room inventory จริงยังอยู่ใน WP29.
 
 [WP23 closure](../../../SECURELAB_WP23_CLOSURE_REPORT.md) · [Implemented schema](../../../SECURELAB_WP23_DATABASE_SCHEMA_REPORT.md).
+
+### WP23.1 · Automated commissioning
+
+WP23.1 ใช้ clean app เดิมและเพิ่ม operator-only commissioning พร้อม protected local handoff. WP24 และ Frontend real-data integration แยก approval. [ผล commissioning](../../../SECURELAB_WP23_1_FINAL_COMMISSIONING_REPORT.md) · [WP24 readiness](../../../SECURELAB_WP24_READINESS_SUMMARY.md).
+
+### WP24 checkpoint
+
+Owner รับรอง WP23/WP23.1 และยืนยัน D04/D05. WP24 เพิ่ม authentication vertical slice, local real mode และ additive authentication schema. Prototype แยกเก็บ regression fixtures ต่อไป. WP25 ยังต้องอนุมัติแยก. [WP24 closure](../../../SECURELAB_WP24_CLOSURE_REPORT.md).
+
+### V7 checkpoint · 12 ธันวาคม 2569
+
+Owner อนุมัติ WP25–WP37 ตาม dependency ใน V7 ตรวจ First Admin commissioning จาก DB และ Audit แล้ว WP25 เพิ่ม `0004_wp25` แบบ additive และเชื่อม Academic Management เดิมกับ PostgreSQL ใช้ Class Group Membership, Student และ Teacher activation ตาม scope ของ WP26
+
+[ความคืบหน้า V7](../../../SECURELAB_AUTONOMOUS_V7_PROGRESS.md)

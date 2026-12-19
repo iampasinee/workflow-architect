@@ -4,7 +4,6 @@ import { Loader2, ShieldCheck, UserCheck } from 'lucide-react';
 
 export const StudentAccessCheck: React.FC = () => {
   const { currentStudent, setActiveStudentStep, language } = useApp();
-  const isThai = language === 'th';
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -19,25 +18,33 @@ export const StudentAccessCheck: React.FC = () => {
     return () => clearTimeout(timer);
   }, [currentStudent, setActiveStudentStep]);
 
+  return <StudentAccessView name={currentStudent?.fullName} code={currentStudent?.studentCode || '6410123456'}
+    language={language} />;
+};
+
+export function StudentAccessView({ name, code, language = 'th', connected }: {
+  name?: string; code: string; language?: string; connected?: boolean;
+}) {
+  const isThai = language === 'th';
   return (
     <div className="relative flex flex-col items-center justify-start overflow-visible px-4 pt-3 pb-6 text-center sm:px-6 sm:pt-4">
       <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 mb-6 shadow-sm">
-        <Loader2 className="w-8 h-8 animate-spin" />
+        {connected ? <UserCheck className="h-8 w-8" /> : <Loader2 className="w-8 h-8 animate-spin" />}
       </div>
 
       <h2 className="text-xl font-bold text-gray-900 mb-2">
-        {isThai ? 'กำลังตรวจสอบบัญชีนักศึกษา ICIT...' : 'Verifying ICIT Student Account...'}
+        {connected ? 'บัญชีนักศึกษา' : isThai ? 'กำลังตรวจสอบบัญชีนักศึกษา ICIT...' : 'Verifying ICIT Student Account...'}
       </h2>
       <p className="text-sm text-gray-500 max-w-sm mb-4">
-        {isThai ? (
+        {connected ? <strong className="text-gray-900">{name}</strong> : isThai ? (
           <>
             ระบบกำลังตรวจสอบสถานะการลงทะเบียน สิทธิ์การเข้าสอบ และผังที่นั่งของ{' '}
-            <strong className="text-gray-900">{currentStudent?.fullName}</strong>
+            <strong className="text-gray-900">{name}</strong>
           </>
         ) : (
           <>
             Checking initial enrollment status, biometric reference data, and seat assignment for{' '}
-            <strong className="text-gray-900">{currentStudent?.fullName}</strong>.
+            <strong className="text-gray-900">{name}</strong>.
           </>
         )}
       </p>
@@ -46,7 +53,7 @@ export const StudentAccessCheck: React.FC = () => {
         <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
         <span>
           {isThai ? 'รหัสนักศึกษา: ' : 'Student ID: '}
-          {currentStudent?.studentCode || '6410123456'}
+          {code}
         </span>
       </div>
     </div>

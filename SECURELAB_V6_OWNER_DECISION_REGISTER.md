@@ -122,3 +122,25 @@ D02/D03/D04 ยัง PENDING. WP23 แยก application development กับ 
 | WP24 | NOT AUTHORIZED · Ordinary-user activation delivery และ Login ยังต้องอนุมัติแยก |
 
 [WP23 decision manifest](SECURELAB_WP23_INITIAL_DATA_DECISION_MANIFEST.md) · [WP23 closure](SECURELAB_WP23_CLOSURE_REPORT.md).
+
+### WP23.1 · ขอบเขตการอนุมัติ automation
+
+Owner อนุมัติ automated commissioning ของ first Admin คนเดียวเมื่อ DB ยังไม่ bootstrapped. ผู้ดำเนินการใช้เฉพาะ institutional email แบบเต็มที่ Owner อนุมัติโดยตรง. Handoff จำกัดสิทธิ์ Windows operator และ profile เดิม. งาน Login, password rotation policy และ ordinary account activation ยังต้องอนุมัติใน WP24.
+
+[ผล commissioning](SECURELAB_WP23_1_FINAL_COMMISSIONING_REPORT.md).
+
+### WP23.1 · Authorized initial identity
+
+Owner ระบุ admin@itm.kmutnb.ac.th, ADM001, ผู้ดูแลระบบ SecureLab, Active Admin และ Can Provision = true. Commissioning ผ่านและไฟล์ handoff อยู่ใน Windows profile ของ operator. การอนุมัติครั้งนี้ครอบคลุม first Admin เท่านั้น. [หลักฐาน](SECURELAB_WP23_1_FINAL_COMMISSIONING_REPORT.md).
+
+### WP24 · Approved D04/D05
+
+Owner รับรอง WP23/WP23.1. D04 24-hour single-use activation แบบ supervised out-of-band. D05 idle 30 minutes, absolute 12 hours, session เดียว และ supervised 15-minute recovery. Bootstrap recovery ใช้ local operator. Rate limits ในช่วง 15 นาทีคือ 10 failures/account, 60 failures/source และ 20 activation/recovery attempts/source ต่อประเภท. Student/Teacher linkage อยู่ WP26. WP25 ยังไม่อนุมัติ.
+
+[Policy Manifest](SECURELAB_WP24_AUTHENTICATION_POLICY_MANIFEST.md).
+
+### V7 · Implementation authorization
+
+Owner อนุมัติ WP25–WP37 ตาม dependency สำหรับ approved local integration และคงนโยบาย D04/D05 เดิม การอนุมัติครอบคลุมการติดตั้ง migration ที่ผ่าน disposable verification และ protected backup ตามขอบเขตของแต่ละเฟส D06 Real Pilot ยังต้องมีคำตัดสินแยก และ Google, Face, Agent กับ Offline Authority ยัง deferred
+
+[V7 Owner Decision Register](SECURELAB_V7_OWNER_DECISION_REGISTER.md)

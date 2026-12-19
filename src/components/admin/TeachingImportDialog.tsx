@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { readTeachingImport, reviewTeachingImport, teachingImportHeaders, type TeachingImportTable } from '../../services/teachingImport';
+import { readTeachingImport, reviewTeachingImport, teachingImportHeaders, type TeachingImportScope, type TeachingImportTable } from '../../services/teachingImport';
 import type { CourseTerm } from '../../types/course';
 import { Modal } from '../common/Modal';
 import { ImportFilePicker } from '../common/ImportFilePicker';
 import { AcademicYearSelect, SemesterSelect } from '../common/AcademicPeriodFields';
-import { AcademicCascade, emptyAcademicSelection } from './AcademicCascade';
+import { AcademicCascadeView, emptyAcademicSelection } from './AcademicCascade';
 
 const labels = {
   EXISTING_COURSE_MATCH: 'รายวิชาเดิมตรงกัน',
@@ -20,8 +20,32 @@ const labels = {
 const csv = '\uFEFF' + teachingImportHeaders.join(',') + '\r\n00123,รายวิชาตัวอย่าง,1,teacher@example.edu,assistant@example.edu\r\n';
 const primary = 'rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40';
 
-export function TeachingImportDialog({ term, years, onClose }: { term: CourseTerm; years: number[]; onClose: () => void }) {
+interface TeachingImportProps { term: CourseTerm; years: number[]; onClose: () => void }
+type TeachingImportRow = ReturnType<typeof reviewTeachingImport>['rows'][number];
+type ImportResult = { createdCourses: number; createdSections: number; skipped: number };
+
+interface ServerReview {
+  reviewToken: string;
+  sourceDigest: string;
+  rows: TeachingImportRow[];
+  proposedCount: number;
+}
+
+export interface TeachingImportSource {
+  review: (file: File, scope: TeachingImportScope, signal: AbortSignal) => Promise<ServerReview>;
+  commit: (reviewToken: string, digest: string) => Promise<ImportResult>;
+}
+
+export function TeachingImportDialog(props: TeachingImportProps) {
   const { courses, teachers, academicState, importTeachingAssignments } = useApp();
+  return <TeachingImportView {...props} academicState={academicState} local={{ courses, teachers, importTeachingAssignments }} />;
+}
+
+export function TeachingImportView({ term, years, onClose, academicState, local, real }: TeachingImportProps & {
+  academicState: ReturnType<typeof useApp>['academicState'];
+  local?: Pick<ReturnType<typeof useApp>, 'courses' | 'teachers' | 'importTeachingAssignments'>;
+  real?: TeachingImportSource;
+}) {
   const [period, setPeriod] = useState(term);
   const [createMissing, setCreateMissing] = useState(false);
   const [faculty, setFaculty] = useState(emptyAcademicSelection);
@@ -29,28 +53,68 @@ export function TeachingImportDialog({ term, years, onClose }: { term: CourseTer
   const [busy, setBusy] = useState(false);
   const [fileName, setFileName] = useState('');
   const [error, setError] = useState('');
-  const [result, setResult] = useState<{ createdCourses: number; createdSections: number; skipped: number } | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
+  const [file, setFile] = useState<File>();
+  const [server, setServer] = useState<{ scope: TeachingImportScope; file: File; result: ServerReview }>();
+  const [reviewing, setReviewing] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const scope = useMemo(() => ({ ...period, createMissing, facultyId: createMissing ? faculty.facultyId : '' }),
+    [period, createMissing, faculty.facultyId]);
+  const currentReview = server?.file === file && server?.scope === scope ? server.result : undefined;
+  useEffect(() => {
+    if (!real || !file) return;
+    const controller = new AbortController();
+    setReviewing(true);
+    setError('');
+    real.review(file, scope, controller.signal).then(next => {
+      if (!controller.signal.aborted) setServer({ file, scope, result: next });
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'ตรวจสอบไฟล์ไม่สำเร็จ');
+    }).finally(() => { if (!controller.signal.aborted) setReviewing(false); });
+    return () => controller.abort();
+  }, [real, file, scope, retry]);
   const preview = useMemo(() => {
-    if (!table) return { rows: [], proposed: new Map() };
-    try { return reviewTeachingImport(table, courses, teachers, academicState, { ...period, createMissing, facultyId: faculty.facultyId }); }
-    catch (error) { return { rows: [], proposed: new Map(), error: error instanceof Error ? error.message : 'ตรวจสอบไฟล์ไม่สำเร็จ' }; }
-  }, [table, courses, teachers, academicState, period, createMissing, faculty.facultyId]);
+    if (real) return { rows: currentReview?.rows ?? [], proposedCount: currentReview?.proposedCount ?? 0 };
+    if (!table || !local) return { rows: [], proposedCount: 0 };
+    try {
+      const checked = reviewTeachingImport(table, local.courses, local.teachers, academicState, scope);
+      return { rows: checked.rows, proposedCount: checked.proposed.size };
+    } catch (failure) {
+      return { rows: [], proposedCount: 0, error: failure instanceof Error ? failure.message : 'ตรวจสอบไฟล์ไม่สำเร็จ' };
+    }
+  }, [table, local, academicState, scope, real, currentReview]);
   const newSections = preview.rows.filter((row) => row.sectionResult === 'NEW_SECTION').length;
+  const ready = !busy && !reviewing && Boolean(preview.rows.length) && !preview.rows.some(row => row.error);
 
   async function read(file?: File) {
     if (!file) return;
-    setBusy(true);
     setError('');
     setTable(null);
     setFileName(file.name);
+    if (real) {
+      setServer(undefined);
+      setFile(file);
+      return;
+    }
+    setBusy(true);
     try { setTable(await readTeachingImport(file)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'อ่านไฟล์ไม่สำเร็จ'); }
     finally { setBusy(false); }
   }
 
-  function confirm() {
-    if (!table || !preview.rows.length || preview.rows.some((row) => row.error)) return;
-    const saved = importTeachingAssignments(table, { ...period, createMissing, facultyId: faculty.facultyId });
+  async function confirm() {
+    if (!ready) return;
+    if (real && currentReview) {
+      setBusy(true);
+      try { setResult(await real.commit(currentReview.reviewToken, currentReview.sourceDigest)); }
+      catch (failure) {
+        setServer(undefined);
+        setError(failure instanceof Error ? failure.message : 'นำเข้าแผนการสอนไม่สำเร็จ');
+      } finally { setBusy(false); }
+      return;
+    }
+    if (!local || !table) return;
+    const saved = local.importTeachingAssignments(table, scope);
     if (saved.success) setResult({ createdCourses: saved.createdCourses ?? 0, createdSections: saved.createdSections ?? 0, skipped: saved.skipped ?? 0 });
     else setError(saved.error || 'นำเข้าแผนการสอนไม่สำเร็จ');
   }
@@ -58,7 +122,7 @@ export function TeachingImportDialog({ term, years, onClose }: { term: CourseTer
   return <Modal isOpen maxWidth="4xl" busy={busy} title="นำเข้าแผนการสอน" onClose={onClose} footer={
     result ? <button type="button" onClick={onClose} className={primary}>เสร็จสิ้น</button> : <>
       <button type="button" onClick={onClose} disabled={busy} className="rounded-xl px-4 py-2 text-sm font-semibold">ยกเลิก</button>
-      <button type="button" onClick={confirm} disabled={busy || !preview.rows.length || preview.rows.some((row) => row.error)} className={primary}>ยืนยันนำเข้าแผนการสอน</button>
+      <button type="button" onClick={confirm} disabled={!ready} className={primary}>ยืนยันนำเข้าแผนการสอน</button>
     </>
   }>
     <div className="space-y-4">
@@ -77,15 +141,17 @@ export function TeachingImportDialog({ term, years, onClose }: { term: CourseTer
           </div>
           <ImportFilePicker label="เลือกไฟล์แผนการสอน" accept=".csv,.xlsx" fileName={fileName} busy={busy} onChoose={(file) => { void read(file); }} />
         </section>
-        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={createMissing} onChange={(event) => setCreateMissing(event.target.checked)} /> อนุมัติสร้างรายวิชาที่ยังไม่มีในระบบ</label>
-        {createMissing && <AcademicCascade depth={1} value={faculty} onChange={setFaculty} required />}
-        {busy && <p role="status" className="text-sm">กำลังอ่านไฟล์…</p>}
+        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold"><input type="checkbox" disabled={busy} checked={createMissing} onChange={(event) => setCreateMissing(event.target.checked)} /> อนุมัติสร้างรายวิชาที่ยังไม่มีในระบบ</label>
+        {createMissing && <AcademicCascadeView academicState={academicState} depth={1} value={faculty} onChange={setFaculty} disabled={busy} required />}
+        {(busy || reviewing) && <p role="status" className="text-sm">{busy && real ? 'กำลังบันทึกแผนการสอน…' : 'กำลังอ่านไฟล์…'}</p>}
         {(error || ('error' in preview && preview.error)) && <p role="alert" className="text-sm text-red-700">{error || ('error' in preview && preview.error)}</p>}
+        {real && file && error && <button type="button" className="text-sm text-blue-700 underline"
+          onClick={() => setRetry(value => value + 1)}>ตรวจไฟล์อีกครั้ง</button>}
         {preview.rows.length > 0 && <>
           <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
             {[
               ['รายการทั้งหมด', preview.rows.length], ['รายวิชาเดิมที่ตรงกัน', preview.rows.filter((row) => row.courseResult === 'EXISTING_COURSE_MATCH').length],
-              ['รายวิชาใหม่ที่เสนอ', preview.proposed.size], ['ตอนเรียนใหม่', newSections],
+              ['รายวิชาใหม่ที่เสนอ', preview.proposedCount], ['ตอนเรียนใหม่', newSections],
               ['ตอนเรียนเดิมที่ข้าม', preview.rows.filter((row) => row.sectionResult === 'EXISTING_SECTION_MATCH').length],
               ['แถวซ้ำ', preview.rows.filter((row) => row.sectionResult === 'DUPLICATE_IN_FILE').length],
               ['อาจารย์ที่ระบุไม่ได้', preview.rows.filter((row) => row.unknownTeacher).length],

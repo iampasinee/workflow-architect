@@ -12,13 +12,19 @@ interface StudentExamProgressStepperProps {
   statusMessage?: string;
 }
 
-export const StudentExamProgressStepper: React.FC<StudentExamProgressStepperProps> = ({
+export const StudentExamProgressStepper: React.FC<StudentExamProgressStepperProps> = (props) => {
+  return <StudentExamProgressStepperView {...props} language={useApp().language} />;
+};
+
+export const StudentExamProgressStepperView: React.FC<StudentExamProgressStepperProps & {
+  language?: string;
+}> = ({
   currentStep,
   allCompleted = false,
   errorStep,
   statusMessage,
+  language = 'th',
 }) => {
-  const { language } = useApp();
   const isThai = language === 'th';
   const steps = [
     { number: 1 as const, th: 'ยืนยันตัวตน', en: 'Identity Verification' },

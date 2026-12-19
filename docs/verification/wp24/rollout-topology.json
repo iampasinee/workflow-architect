@@ -1,0 +1,11 @@
+﻿{
+    "app_api":  "28083",
+    "internal_network":  true,
+    "db_has_host_port":  false,
+    "project":  "securelab-wp23-app-24bc91e7",
+    "db_mount":  "securelab-wp23-app-24bc91e7_pgdata",
+    "migration_opt_in_default":  "false",
+    "operator_image":  "securelab-wp24-auth:24bc91e7",
+    "runtime_auth_origin":  "http://127.0.0.1:3001",
+    "database":  "securelab_v6_clean_24bc91e7"
+}
